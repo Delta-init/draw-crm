@@ -179,10 +179,19 @@ const sv = await CommissionSale.findOne({ invoiceNumber: "DMDT006238" }).lean();
 check("voided in finance: the sale taken back", sv?.state === "reversed" && /voided/.test(sv?.reason ?? ""), j(sv));
 check("and its money off the leaderboard", !(await board("2026-11")).get("Athira"));
 check("November earnings without it", personTotal(await earnings("2026-11"), "Athira") === 0);
+// An invoice typed straight into finance (2026-11-29): revenue for its salesperson, no commission — though paid in full.
+const before = (await board("2026-11")).get("Gopika") ?? 0;
+const F = { ...inv("IN-00500", "Gopika", "Market Break-out Trading Program", 2000, [["2026-11-20", 2000]]), source: "finance" as const };
+invoices.push(F);
+await syncOldBooks();
+const f = await OldBooksSale.findOne({ invoiceNumber: "IN-00500" }).lean();
+check("typed in finance: kept for its salesperson, the payment marked as recorded in finance", String(f?.assignedTo) === String(ids.Gopika) && f?.payments.length === 1 && /^Recorded in finance · IN-00500$/.test(f?.payments[0]?.note ?? ""), j(f));
+check("typed in finance: its 2,000 is on the November leaderboard", (await board("2026-11")).get("Gopika") === before + 2000, j([before, (await board("2026-11")).get("Gopika")]));
+check("typed in finance: no commission sale, though paid in full", !(await CommissionSale.exists({ invoiceNumber: "IN-00500" })));
 away = true;
 let threw = false;
 try { await oldBooksTick(); } catch { threw = true; }
-check("finance away: the tick doesn't throw, and what was kept stays", !threw && (await OldBooksSale.countDocuments()) === 4);
+check("finance away: the tick doesn't throw, and what was kept stays", !threw && (await OldBooksSale.countDocuments()) === 5);
 
 console.log(`\n${checks - failures}/${checks} checks passed`);
 fin.stop(true);

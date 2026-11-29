@@ -559,6 +559,8 @@ export interface OldBooksInvoice {
   status: string;
   /** Every payment on it, oldest first. */
   payments: { id: string; paidOn: string; amountMinor: number; method: string }[];
+  /** Where it is from (2026-11-29): the old books, or typed straight into finance — revenue only, no commission. Absent from an older finance: old books. */
+  source?: "old_books" | "finance";
 }
 
 /**
@@ -568,7 +570,7 @@ export interface OldBooksInvoice {
  */
 export async function fetchOldBooksPayments(from: string): Promise<OldBooksInvoice[]> {
   if (!financeConfigured()) throw new Error("Finance is not configured");
-  const path = `/api/v1/integrations/old-books/payments?from=${encodeURIComponent(from)}`;
+  const path = `/api/v1/integrations/old-books/payments?from=${encodeURIComponent(from)}&typed=1`;
   const timestamp = String(Date.now());
   const nonce = crypto.randomBytes(16).toString("hex");
   const signature = signRequest(env.FINANCE_INTEGRATION_SECRET, "GET", path, timestamp, nonce, "");
