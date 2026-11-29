@@ -28,6 +28,10 @@ import { fetchOldBooksPayments, type OldBooksInvoice } from "./financeClient.js"
  *     onboarded, MT5) are not waited for — old books have none. Who earns it is decided as for any sale (team leader,
  *     Sales Manager, excluded logins), and a counted one is never redone. An invoice voided in finance takes it back.
  *
+ * Invoices typed straight into finance (the user, 2026-11-29: "a new invoice created directly through finance is not
+ * reflected in the CRM and the Manager TV") come in the same list, marked so, and are kept the same way — for their
+ * revenue only: "revenue only", no commission, from the same date.
+ *
  * Not counted: an invoice in another currency than AED (none today), money before OLD_BOOKS_FROM, a salesperson who
  * isn't a user here (kept, with no user, for the script to list — Root shows those apart).
  */
@@ -93,6 +97,8 @@ export async function syncOldBooks(opts: { write?: boolean; from?: string; invoi
       out.kept++;
     }
     const isVoid = inv.status === "void";
+    // Typed straight into finance (2026-11-29), not from the old books: revenue only.
+    const typed = inv.source === "finance";
     const fee = round2(inv.totalMinor / 100);
     const paidInFullAt = !isVoid && inv.balanceMinor <= 0 && all.length ? new Date(Math.max(...all.map((p) => p.paidAt.getTime()))) : null;
     const course = await courseFor(inv.course, courses);
@@ -109,13 +115,16 @@ export async function syncOldBooks(opts: { write?: boolean; from?: string; invoi
             assignedTo: user?._id ?? null, team, fee, currency: "AED",
             issueDate: inv.issueDate ? dayStart(inv.issueDate) : null, status: inv.status, balance: round2(inv.balanceMinor / 100),
             // A void invoice counts nowhere.
-            payments: isVoid ? [] : counted.map((p) => ({ ...p, method: inv.payments.find((x) => x.id === p.financeId)?.method ?? "", note: `Old books · ${inv.invoiceNumber}`, oldBooks: true })),
+            payments: isVoid ? [] : counted.map((p) => ({ ...p, method: inv.payments.find((x) => x.id === p.financeId)?.method ?? "", note: `${typed ? "Recorded in finance" : "Old books"} · ${inv.invoiceNumber}`, oldBooks: true })),
             allPayments: all, paidInFullAt, syncedAt: new Date(),
           },
         },
         { upsert: true },
       );
     }
+
+    // An invoice typed straight into finance earns no commission (the user, 2026-11-29: "revenue only"): it stops here.
+    if (typed) continue;
 
     // Commission: once paid in full, from OLD_BOOKS_FROM on; taken back if finance voids it.
     const sale = await CommissionSale.findOne({ student: invoiceId }).lean();
