@@ -593,3 +593,38 @@ export async function fetchOldBooksPayments(from: string): Promise<OldBooksInvoi
     clearTimeout(timer);
   }
 }
+
+/**
+ * The teams of enrolments already with finance (2026-12-05), up to 500 at a time: fills in closes sent before this
+ * CRM said its team. Only the team changes there. Throws on anything but a 2xx.
+ */
+export async function sendEnrolmentTeams(items: { externalId: string; team: string }[], orgId: string): Promise<{ updated: number; unchanged: number; notFound: number }> {
+  if (!financeConfigured() || !orgId) throw new Error("The finance connection is not set up");
+  const path = "/api/v1/integrations/enrolments/teams";
+  const raw = JSON.stringify({ source: "draw-crm", items });
+  const timestamp = String(Date.now());
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const signature = signRequest(env.FINANCE_INTEGRATION_SECRET, "POST", path, timestamp, nonce, raw);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS * 4);
+  try {
+    const res = await fetch(`${baseUrl()}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-delta-client": env.FINANCE_CLIENT_ID,
+        "x-delta-timestamp": timestamp,
+        "x-delta-nonce": nonce,
+        "x-delta-signature": signature,
+        "x-delta-org": orgId,
+      },
+      body: raw,
+      signal: controller.signal,
+    });
+    const body = (await res.json().catch(() => ({}))) as { data?: { updated: number; unchanged: number; notFound: number }; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Finance returned ${res.status}`);
+    return body.data ?? { updated: 0, unchanged: 0, notFound: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
+}

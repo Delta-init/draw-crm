@@ -815,12 +815,16 @@ export class StudentService {
       return { name, amountMinor, ...mapping };
     });
 
+    const team = await teamNameOfSale(student);
+
     return {
       externalId: String(student._id),
       source: "draw-crm",
       // Which sales CRM sold it, shown as a tag in finance, the LMS and
       // CS Portal — the same field Delta's and the Remote CRM send.
       crm: "draw",
+      // The sale's team, for finance's team report (2026-12-05) — left out when it has none.
+      ...(team ? { team } : {}),
       // Which academy, always said: finance keeps it on the invoice and passes
       // it to the LMS (the student's academy there) and CS Portal.
       academy,
@@ -1780,4 +1784,21 @@ export class StudentService {
       .populate("leadId",     "name phone status")
       .lean();
   }
+}
+
+/**
+ * The name of the team a sale belongs to, for finance's team report (the user, 2026-12-05: "team wise report in
+ * finance, for all CRMs"): the team kept on the sale at the close, else its lead's. "" when it has none — finance
+ * then shows it as this CRM's "no team". The Remote CRM sends the same field.
+ */
+export async function teamNameOfSale(student: { team?: unknown; leadId?: unknown }): Promise<string> {
+  const { Team } = await import("../models/Team.js");
+  let teamId = student.team;
+  if (!teamId && student.leadId) {
+    const { Lead } = await import("../models/Lead.js");
+    teamId = (await Lead.findById(student.leadId).select("team").lean<{ team?: unknown } | null>())?.team;
+  }
+  if (!teamId) return "";
+  const team = await Team.findById(teamId).select("name").lean<{ name?: string } | null>();
+  return String(team?.name ?? "").trim().slice(0, 80);
 }
