@@ -451,6 +451,8 @@ export const ENROLMENT_PAYMENT_METHODS = [
   "tamara",
   // Tamara's Saudi account (the user, 2026-11-17) — its own method beside Tamara, an AED payment like it.
   "tamara_ksa",
+  // Miles Wallet (the user, 2026-12-08) — its own method, a plain AED payment.
+  "miles_wallet",
   "billexpro",
   // Rupees into the INR account (the user, 2026-10-13) — finance's "INR Bank Account".
   "inr_bank_account",
@@ -478,6 +480,7 @@ export const PAYMENT_METHOD_LABELS: Record<EnrolmentPaymentMethod, string> = {
   tabby_dgo: "Tabby DGO",
   tamara: "Tamara",
   tamara_ksa: "Tamara KSA",
+  miles_wallet: "Miles Wallet",
   billexpro: "BillExPro",
   inr_bank_account: "INR Transfer",
   razorpay: "Razorpay",
