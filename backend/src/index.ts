@@ -20,6 +20,7 @@ import { startInactiveLeadScheduler } from "./services/inactiveLeadScheduler.js"
 import { startWhatsApp } from "./services/whatsapp/service.js";
 import { startWhatsAppFollowups } from "./services/whatsapp/followups.js";
 
+import { activityLog } from "./middleware/activityLog.js";
 const app = express();
 
 // ─── Security & Parsing Middleware ────────────────────────────────────────────
@@ -40,6 +41,8 @@ if (env.NODE_ENV === "development") {
 }
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
+// Every save, delete, upload, export and recording opened, written once it is answered (2026-12-12).
+app.use(activityLog);
 app.use("/api/v1", routes);
 
 // ─── 404 & Error Handlers ─────────────────────────────────────────────────────

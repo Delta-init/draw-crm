@@ -105,3 +105,35 @@ export async function teamAttendanceHandler(req: AuthenticatedRequest, res: Resp
     next(err);
   }
 }
+
+/* ── The activity log (2026-12-12) ─────────────────────────────────────────────────────────────────────────────── */
+import { recordTracked, timelineFor, type TrackedEvent } from "../services/activityLogService.js";
+import { Types } from "mongoose";
+
+// POST /api/v1/activity/track — anyone signed in: the pages they opened and the recordings they listened to.
+export async function trackHandler(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    // A super admin viewing as someone is not that person.
+    if (req.user?.impersonatedBy) { sendSuccess(res, "OK", { kept: 0 }); return; }
+    const events = Array.isArray((req.body as { events?: unknown })?.events) ? ((req.body as { events: TrackedEvent[] }).events) : null;
+    if (!events) { sendError(res, "events must be a list", 400); return; }
+    sendSuccess(res, "OK", { kept: await recordTracked(req.user!.userId, events) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/v1/activity/timeline?userId=&day=YYYY-MM-DD — one person's day, everything they did. Super Admin only.
+export async function timelineHandler(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const role = req.user?.role;
+    if (!(role?.isSystemRole && role.roleName === "Super Admin")) { sendError(res, "Only a Super Admin sees the timeline", 403); return; }
+    const userId = String(req.query.userId ?? "");
+    const day = String(req.query.day ?? "");
+    if (!Types.ObjectId.isValid(userId)) { sendError(res, "Pick a person", 400); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { sendError(res, "day must be YYYY-MM-DD", 400); return; }
+    sendSuccess(res, "Timeline", await timelineFor(userId, day));
+  } catch (err) {
+    next(err);
+  }
+}

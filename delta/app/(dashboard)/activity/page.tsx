@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ListTree,
   Activity,
   Users,
   Coffee,
@@ -36,10 +37,11 @@ import { useAuthStore } from "@/lib/store/authStore";
 import { useTeams } from "@/hooks/useTeams";
 import { useActivityPeople, useAttendance, useIdleStretches, useLoginEvents } from "@/hooks/useActivity";
 import { AttendanceTable, clockAt, shiftText } from "@/components/activity/AttendanceTable";
+import { ActivityTimeline } from "@/components/activity/ActivityTimeline";
 import type { AttendanceState, IdleStretchEntry, LoginEventEntry, LoginEventKind, PersonActivity, PresenceStatus } from "@/types/activity";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-type Tab = "people" | "attendance" | "logins" | "idle";
+type Tab = "people" | "attendance" | "logins" | "idle" | "timeline";
 type BadgeVariant = "default" | "secondary" | "warning" | "success" | "destructive" | "outline";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -51,6 +53,8 @@ const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
   { key: "attendance", label: "Attendance", icon: Clock },
   { key: "logins", label: "Sign-ins", icon: KeyRound },
   { key: "idle", label: "Idle alerts", icon: Coffee },
+  // Everything one person did on one day (2026-12-12) — the Super Admin only.
+  { key: "timeline", label: "Timeline", icon: ListTree },
 ];
 
 /** The HRMS's word, for the People list; "unknown" (not in the HRMS) shows nothing. */
@@ -193,7 +197,8 @@ export default function ActivityPage() {
     );
   }
 
-  const current = tab === "people" ? people : tab === "attendance" ? attendance : tab === "logins" ? logins : idle;
+  const current = tab === "people" || tab === "timeline" ? people : tab === "attendance" ? attendance : tab === "logins" ? logins : idle;
+  const superAdmin = !!(user?.role?.isSystemRole && user.role.roleName === "Super Admin");
   const refetch = () => current.refetch();
   const fetching = current.isFetching;
 
@@ -262,7 +267,7 @@ export default function ActivityPage() {
         {/* On a phone the four tabs scroll sideways rather than push the page wider. */}
         <div className="-mx-1 min-w-0 max-w-full shrink-0 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="inline-flex w-fit rounded-xl border border-border/60 bg-muted/40 p-1">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.key !== "timeline" || superAdmin).map((t) => (
             <motion.button
               key={t.key}
               type="button"
@@ -367,6 +372,11 @@ export default function ActivityPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ── Timeline ── */}
+      {tab === "timeline" && superAdmin && (
+        <ActivityTimeline people={people.data?.items ?? []} day={day} onDay={setDay} maxDay={dubaiToday()} />
+      )}
 
       {/* ── People ── */}
       {tab === "people" && (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { trackListen } from "@/hooks/useActivityTracker";
 import {
   AlertTriangle, Loader2, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, RefreshCw,
 } from "lucide-react";
@@ -86,9 +87,24 @@ export function RecordingPlayer({ call, link = getRecordingLink }: {
   const [playing, setPlaying] = useState<{ index: number; url: string } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Seconds listened to the part playing — sent when it stops, ends, or the player goes.
+  const listen = useRef<{ part: number; since: number | null; seconds: number; started: Date | null }>({ part: 0, since: null, seconds: 0, started: null });
+  const stopListening = () => {
+    const l = listen.current;
+    if (l.since) { l.seconds += (Date.now() - l.since) / 1000; l.since = null; }
+  };
+  const report = () => {
+    stopListening();
+    const l = listen.current;
+    if (l.started && l.seconds >= 1) trackListen(call.id, l.part, l.seconds, l.started);
+    listen.current = { part: l.part, since: null, seconds: 0, started: null };
+  };
+  useEffect(() => report, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!call.recordings) return <span className="text-[11px] text-muted-foreground/40">—</span>;
 
   const open = async (index: number) => {
+    report();
+    listen.current.part = index;
     setBusy(index);
     setErr(null);
     try {
@@ -112,6 +128,10 @@ export function RecordingPlayer({ call, link = getRecordingLink }: {
           autoPlay
           controlsList="nodownload"
           className="h-9 w-64 max-w-full"
+          // How long it was listened to, for the Activity page's Timeline (2026-12-12).
+          onPlay={() => { listen.current.since = Date.now(); if (!listen.current.started) listen.current.started = new Date(); }}
+          onPause={stopListening}
+          onEnded={stopListening}
           onError={() => { setPlaying(null); setErr("Could not play it — the link may have expired. Play again."); }}
         />
       )}
