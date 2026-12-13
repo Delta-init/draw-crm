@@ -33,10 +33,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { LeadDialog } from "@/components/leads/LeadDialog";
 import { DeleteLeadDialog } from "@/components/leads/DeleteLeadDialog";
 import { AssignLeadDialog } from "@/components/leads/AssignLeadDialog";
+import { InlinePick, InlineText, InlineToggle } from "@/components/leads/InlineCell";
+import { LeadWhatsAppCard } from "@/components/leads/LeadWhatsAppCard";
 import { KanbanBoard } from "@/components/leads/KanbanBoard";
 import { MoveToCrmDialog } from "@/components/leads/MoveToCrmDialog";
 import { useMayMoveToCrm } from "@/hooks/useCrmLeadMoves";
-import { useLeads, useLeadSources, useUpdateLeadStatus, useBulkUpdateLeadStatus, useBulkDeleteLeads, useBulkAssignLeadsToTeam, useUpdateLead } from "@/hooks/useLeads";
+import { useLeads, useLeadSources, useUpdateLeadStatus, useBulkUpdateLeadStatus, useBulkDeleteLeads, useBulkAssignLeadsToTeam, useUpdateLead, useAssignLead } from "@/hooks/useLeads";
+import type { UpdateLeadFormValues } from "@/lib/validations/leadSchema";
 import { useAllCourses } from "@/hooks/useCourses";
 import { useUsers } from "@/hooks/useUsers";
 import { useTeams } from "@/hooks/useTeams";
@@ -296,11 +299,21 @@ function LeadsPageContent() {
     return <th key={colId} className={h.cls}>{h.label}</th>;
   }
 
+  // ── Editing in the table (2026-12-13) — the same rule as the Status drop-down: your own leads, or any as a
+  // super admin / team leader, and only with leads:edit (the server checks it again).
+  function mayEdit(l: Lead) {
+    return canEdit && (isAdmin || getUserId(l.assignedTo as User | string | null) === user?._id);
+  }
+  function saveField(l: Lead, data: UpdateLeadFormValues) {
+    return updateLeadAsync({ id: l._id, data });
+  }
+
   // ── Column cell renderer ──────────────────────────────────────────────────────
   function renderColCell(colId: string, lead: Lead) {
     if (colId === "name") return (
       <td key="name" className="px-4 py-4">
-        <p className="font-medium text-sm">{lead.name}</p>
+        <InlineText value={lead.name} disabled={!mayEdit(lead)} maxLength={100} className="font-medium" placeholder="No name"
+          onSave={(v) => { if (!v) { toast.error("Name is required"); throw new Error("empty"); } return saveField(lead, { name: v }); }} />
       </td>
     );
     if (colId === "status") return (
@@ -330,50 +343,62 @@ function LeadsPageContent() {
       case "contact": return (
         <td key="contact" className="px-4 py-4">
           <div className="space-y-0.5">
-            {lead.email && <p className="text-sm text-muted-foreground">{lead.email}</p>}
-            {lead.phone && (
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs text-muted-foreground/70">{lead.phone}</p>
-                {lead.hasWhatsapp && (
-                  <a
-                    href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    title="Open WhatsApp"
-                    className="text-green-500 hover:text-green-600 transition-colors"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 fill-green-500/20" />
-                  </a>
-                )}
-              </div>
-            )}
-            {!lead.email && !lead.phone && <span className="text-sm text-muted-foreground/50">—</span>}
+            <InlineText value={lead.email} disabled={!mayEdit(lead)} inputType="email" placeholder="Add email" className="text-muted-foreground"
+              onSave={(v) => saveField(lead, { email: v })} />
+            <div className="flex items-center gap-1.5">
+              <InlineText value={lead.phone} disabled={!mayEdit(lead)} inputType="tel" maxLength={20} placeholder="Add phone" className="text-xs text-muted-foreground/80"
+                onSave={(v) => { if (!v) { toast.error("Phone is required"); throw new Error("empty"); } return saveField(lead, { phone: v }); }} />
+              {lead.phone && mayChat && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={(e) => { e.stopPropagation(); setChatLead(lead); }}
+                  title="Open their WhatsApp chat here"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-green-500/40 px-1.5 py-0.5 text-[11px] font-medium text-green-600 transition-colors hover:bg-green-500/10 dark:text-green-400"
+                >
+                  <MessageCircle className="h-3 w-3 fill-green-500/20" />Chat
+                </motion.button>
+              )}
+            </div>
           </div>
         </td>
       );
       case "source": return (
         <td key="source" className="px-4 py-4 hidden md:table-cell">
-          <span className="text-sm text-muted-foreground capitalize">{lead.source ?? "—"}</span>
+          <InlinePick value={lead.source} disabled={!mayEdit(lead)} className="capitalize"
+            options={Array.from(new Set([...allSources, ...(lead.source ? [lead.source] : [])])).map((x) => ({ value: x, label: x }))}
+            onPick={(v) => void saveField(lead, { source: v ?? "" }).catch(() => {})} />
         </td>
       );
       case "course": return (
         <td key="course" className="px-4 py-4 hidden lg:table-cell">
-          {lead.courses && lead.courses.length > 0
-            ? <span className="text-sm text-muted-foreground">{lead.courses.map((c) => (typeof c === "object" && c !== null ? c.name : c)).join(", ")}</span>
-            : <span className="text-sm text-muted-foreground/40">—</span>}
+          {/* One pick for the course; a lead with several courses keeps the lead page's editor (picking here would drop the rest). */}
+          <InlinePick
+            value={lead.courses?.[0] ? (typeof lead.courses[0] === "object" ? lead.courses[0]._id : lead.courses[0]) : null}
+            label={lead.courses?.length ? lead.courses.map((c) => (typeof c === "object" && c !== null ? c.name : c)).join(", ") : undefined}
+            disabled={!mayEdit(lead) || (lead.courses?.length ?? 0) > 1} clearable placeholder="Select course"
+            options={allCourses.map((c) => ({ value: c._id, label: c.name }))}
+            onPick={(v) => void saveField(lead, { courses: v ? [v] : [] }).catch(() => {})} />
         </td>
       );
       case "team": return (
         <td key="team" className="px-4 py-4 hidden lg:table-cell">
-          {lead.team
-            ? <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{typeof lead.team === "object" ? lead.team.name : lead.team}</span>
-            : <span className="text-xs text-muted-foreground/50">—</span>}
+          <InlinePick
+            value={lead.team ? (typeof lead.team === "object" ? lead.team._id : lead.team) : null}
+            label={lead.team ? <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{typeof lead.team === "object" ? lead.team.name : lead.team}</span> : undefined}
+            disabled={!isSuperAdmin || !canEdit}
+            options={(teamsData?.data ?? []).map((t) => ({ value: t._id, label: t.name }))}
+            onPick={(v) => v && bulkAssignTeam.mutate({ leadIds: [lead._id], teamId: v })} />
         </td>
       );
       case "assignedTo": return (
         <td key="assignedTo" className="px-4 py-4 hidden lg:table-cell">
-          <span className="text-sm text-muted-foreground">{getUserName(lead.assignedTo as User | string | null)}</span>
+          <InlinePick
+            value={getUserId(lead.assignedTo as User | string | null) || null}
+            label={getUserName(lead.assignedTo as User | string | null)}
+            disabled={!isSuperAdmin || !canEdit}
+            options={allUsers.map((u) => ({ value: u._id, label: u.name }))}
+            onPick={(v) => v && assignLeadTo({ id: lead._id, userId: v })} />
         </td>
       );
       case "assignedAt": return (
@@ -411,13 +436,11 @@ function LeadsPageContent() {
       case "demo": return (
         <td key="demo" className="px-4 py-4 hidden lg:table-cell">
           <div className="flex flex-col gap-1">
-            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium w-fit ${lead.demoScheduled ? "bg-violet-500/10 text-violet-400" : "bg-muted/40 text-muted-foreground/50"}`}>
-              {lead.demoScheduled ? "✓ Scheduled" : "Not scheduled"}
-            </span>
+            <InlineToggle on={!!lead.demoScheduled} onLabel="✓ Scheduled" offLabel="Not scheduled" tone="bg-violet-500/10 text-violet-400"
+              disabled={!mayEdit(lead)} onChange={(v) => void saveField(lead, v ? { demoScheduled: true } : { demoScheduled: false, demoAttended: false }).catch(() => {})} />
             {lead.demoScheduled && (
-              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium w-fit ${lead.demoAttended ? "bg-green-500/10 text-green-400" : "bg-amber-500/10 text-amber-400"}`}>
-                {lead.demoAttended ? "✓ Attended" : "Not attended"}
-              </span>
+              <InlineToggle on={!!lead.demoAttended} onLabel="✓ Attended" offLabel="Not attended" tone="bg-green-500/10 text-green-400"
+                disabled={!mayEdit(lead)} onChange={(v) => void saveField(lead, { demoAttended: v }).catch(() => {})} />
             )}
           </div>
         </td>
@@ -534,7 +557,10 @@ function LeadsPageContent() {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { mutate: updateStatus, mutateAsync: updateStatusAsync } = useUpdateLeadStatus();
-  const { mutate: updateLeadField } = useUpdateLead();
+  const { mutate: updateLeadField, mutateAsync: updateLeadAsync } = useUpdateLead();
+  const { mutate: assignLeadTo } = useAssignLead();
+  // The lead whose WhatsApp is open over the table (2026-12-13: the WhatsApp button opens our chat as a pop-up).
+  const [chatLead, setChatLead] = useState<Lead | null>(null);
 
   // Clear selection when page/filters change
   useEffect(() => { setSelectedIds(new Set()); }, [page, debouncedSearch, status, assignedTo, reporter, dateFrom, dateTo, courseId, teamId, source, demoScheduled, demoAttended, followupFrom, followupTo]);
@@ -619,6 +645,8 @@ function LeadsPageContent() {
   const canCreate = hasPermission("leads", "create");
   const canEdit = hasPermission("leads", "edit");
   const canDelete = hasPermission("leads", "delete");
+  // WhatsApp chat pop-up from the list (2026-12-13): for those who may read WhatsApp, like the lead page's card.
+  const mayChat = hasPermission("whatsapp", "view");
   const isSuperAdmin =
     user?.role?.isSystemRole === true && user?.role?.roleName === "Super Admin";
 
@@ -1358,6 +1386,18 @@ function LeadsPageContent() {
                                   leadName={lead.name}
                                 />
                               )}
+                              {lead.phone && mayChat && (
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.92 }}
+                                  onClick={(e) => { e.stopPropagation(); setChatLead(lead); }}
+                                  title="WhatsApp chat"
+                                  aria-label={`WhatsApp chat with ${lead.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-green-600 transition-colors hover:bg-green-500/10 dark:text-green-400"
+                                >
+                                  <MessageCircle className="h-4 w-4 fill-green-500/20" />
+                                </motion.button>
+                              )}
                               <Link href={`/leads/${lead._id}`}>
                                 <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" title="View">
                                   <ExternalLink className="h-4 w-4" />
@@ -1540,6 +1580,10 @@ function LeadsPageContent() {
       />
       <DeleteLeadDialog open={deleteOpen} onOpenChange={setDeleteOpen} lead={selectedLead} />
       <AssignLeadDialog open={assignOpen} onOpenChange={setAssignOpen} lead={selectedLead} />
+      {chatLead && (
+        <LeadWhatsAppCard key={chatLead._id} leadId={chatLead._id}
+          popup={{ open: true, onOpenChange: (o) => { if (!o) setChatLead(null); }, title: chatLead.name }} />
+      )}
 
       {/* ── Bulk: Change Status ───────────────────────────────────────────────── */}
       <ResponsiveDialog open={bulkStatusOpen} onOpenChange={setBulkStatusOpen}>

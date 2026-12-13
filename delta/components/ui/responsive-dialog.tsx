@@ -98,7 +98,8 @@ export function ResponsiveDialogContent({
             maxHeight: "calc(92dvh - 60px)",
           }}
         >
-          <div className="pb-[env(safe-area-inset-bottom,16px)]">
+          {/* Room at the foot (2026-12-13: a chat's send button sat at the very bottom edge): at least 1.5rem, more on a phone with a home bar. */}
+          <div className="pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             {children}
           </div>
         </ScrollArea>
