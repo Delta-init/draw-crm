@@ -29,6 +29,13 @@ export interface IWhatsAppMessage {
   media: { type: string; mime: string; fileName: string; file: string; size: number } | null;
   /** Sent by the CRM on its own — an automatic follow-up, which step (services/whatsapp/followups.ts). Null: by a person. */
   auto?: { kind: "followup"; step: number; of: number } | null;
+  /** Sent by a person from another chat's message (Forward, 2026-12-13, as in the Remote CRM). */
+  forwarded?: boolean;
+  /**
+   * A reply to an earlier message (2026-12-13): which one, by WhatsApp's id for it, what it said, and whether it was
+   * ours — ours sent as a quote from the CRM, or theirs (or ours from the phone) quoting one on WhatsApp.
+   */
+  quote?: { id: string; body: string; fromMe: boolean } | null;
   at: Date;
   createdAt: Date;
 }
@@ -67,6 +74,8 @@ const whatsAppMessageSchema = new Schema<IWhatsAppMessage>(
       }, { _id: false }),
       default: null,
     },
+    forwarded: { type: Boolean, default: false },
+    quote: { type: new Schema({ id: String, body: String, fromMe: Boolean }, { _id: false }), default: null },
     at: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false }, versionKey: false, collection: "whatsapp_messages" },

@@ -15,9 +15,10 @@ import { cn } from "@/lib/utils";
 import { Composer, shortTime, Thread, WA_GREEN } from "@/components/whatsapp/waUi";
 import {
   errMsg, useWhatsAppChatActions, useWhatsAppChats, useWhatsAppLeadOptions, useWhatsAppLink, useWhatsAppMessages, useWhatsAppSend,
-  useWhatsAppStatus, type WAChat, type WALeadOption, type WAStatusAnswer,
+  useWhatsAppStatus, type WAChat, type WALeadOption, type WAMessage, type WAStatusAnswer,
 } from "@/hooks/useWhatsApp";
 import { RecentFollowups } from "@/components/whatsapp/RecentFollowups";
+import { ForwardDialog } from "@/components/whatsapp/ForwardDialog";
 
 /* ────────────────────────────────────────────────────────────────────────────
    WhatsApp (2026-10-27, as in CS Portal): each person links their own
@@ -148,6 +149,9 @@ function WhatsAppPage() {
   const [draft, setDraft] = useState<WAChat | null>(null);          // a chat started from a lead, before its first message
   const [picking, setPicking] = useState<{ lead: WALeadOption; numbers: string[] } | null>(null);
   const [linking, setLinking] = useState(false);
+  const [forwarding, setForwarding] = useState<WAMessage | null>(null);   // the message being forwarded (2026-12-13)
+  const [replying, setReplying] = useState<WAMessage | null>(null);   // the message being replied to (2026-12-13)
+  useEffect(() => { setReplying(null); }, [chatId]);   // another chat: not replying there
   // Full screen: the chats and the chat fill the window — the browser's own full screen where it has one; Esc leaves.
   const [full, setFull] = useState(false);
   const toggleFull = () => {
@@ -197,17 +201,21 @@ function WhatsAppPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, chat?.chat, chat?.unread]);
 
+  // A reply goes as a quote of the message picked; the bar closes once it is sent (and stays if it wasn't).
+  const replyTo = replying?.id || undefined;
   const sendText = async (text: string) => {
     if (!chat) return;
     try {
-      const r = await send.text.mutateAsync({ chat: chat.chat, text });
+      const r = await send.text.mutateAsync({ chat: chat.chat, text, ...(replyTo ? { replyTo } : {}) });
+      setReplying(null);
       if (r?.chat && r.chat !== chatId) setChatId(r.chat);
     } catch (e) { toast.error(errMsg(e, "Not sent")); throw e; }
   };
   const sendFile = async (file: File, caption: string, voice = false) => {
     if (!chat) return;
     try {
-      const r = await send.file.mutateAsync({ chat: chat.chat, file, caption, voice });
+      const r = await send.file.mutateAsync({ chat: chat.chat, file, caption, voice, ...(replyTo ? { replyTo } : {}) });
+      setReplying(null);
       if (r?.chat && r.chat !== chatId) setChatId(r.chat);
     } catch (e) { toast.error(errMsg(e, "Not sent")); throw e; }
   };
@@ -353,9 +361,11 @@ function WhatsAppPage() {
                       {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                     </Button>
                   </div>
-                  <Thread messages={thread?.messages ?? []} className="min-h-0 flex-1" empty={canSend ? "Write the first message" : "No messages yet"} />
+                  <Thread messages={thread?.messages ?? []} className="min-h-0 flex-1" empty={canSend ? "Write the first message" : "No messages yet"}
+                    onReply={canSend ? setReplying : undefined}
+                    onForward={st.me?.status === "connected" ? setForwarding : undefined} />
                   {canSend
-                    ? <Composer onSendText={sendText} onSendFile={sendFile} />
+                    ? <Composer onSendText={sendText} onSendFile={sendFile} replying={replying} onCancelReply={() => setReplying(null)} />
                     : <p className="border-t bg-muted/50 p-3 text-center text-xs text-muted-foreground">{mine ? "Link your WhatsApp to reply" : "Read only — they reply from their own WhatsApp"}</p>}
                 </>
               )}
@@ -372,6 +382,7 @@ function WhatsAppPage() {
       {!full && <RecentFollowups />}
 
       <LinkLeadDialog open={linking} onOpenChange={setLinking} ownerId={viewing} chat={chat} />
+      <ForwardDialog message={forwarding} myId={st.me.phoneOwnerId || st.me.id} onClose={() => setForwarding(null)} />
     </div>
   );
 }
