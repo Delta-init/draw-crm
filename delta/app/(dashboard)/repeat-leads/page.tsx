@@ -101,6 +101,7 @@ const when = (iso?: string | null) =>
 const STATUS_WORD: Record<string, string> = {
   new: "New", assigned: "Assigned", pending_response: "Pending response", followup: "Follow up", closed: "Closed", lost: "Lost",
   not_connected: "Not connected", mia: "MIA", repeated: "Repeated", callback: "Callback", cnc: "CNC",
+  language_barrier: "Language barrier", // 2026-12-14
 };
 
 function RepeatCard({ lead: l, teams }: { lead: RepeatLead; teams: RepeatLeadList["teams"] }) {

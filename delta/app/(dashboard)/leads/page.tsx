@@ -37,6 +37,7 @@ import { InlinePick, InlineText, InlineToggle } from "@/components/leads/InlineC
 import { LeadWhatsAppCard } from "@/components/leads/LeadWhatsAppCard";
 import { KanbanBoard } from "@/components/leads/KanbanBoard";
 import { MoveToCrmDialog } from "@/components/leads/MoveToCrmDialog";
+import { LOST_REASONS, LostReasonModal } from "@/components/leads/LostReasonModal";
 import { useMayMoveToCrm } from "@/hooks/useCrmLeadMoves";
 import { useLeads, useLeadSources, useUpdateLeadStatus, useBulkUpdateLeadStatus, useBulkDeleteLeads, useBulkAssignLeadsToTeam, useUpdateLead, useAssignLead } from "@/hooks/useLeads";
 import type { UpdateLeadFormValues } from "@/lib/validations/leadSchema";
@@ -75,6 +76,8 @@ const STATUS_LABELS: Record<LeadStatus, string> = Object.fromEntries(
 
 // ─── Column definitions ───────────────────────────────────────────────────────
 
+/** Columns turned on for everyone after people had saved their own choice of columns (2026-12-14). */
+const COLUMNS_ADDED_ON = ["lostReason"];
 interface ColumnDef { id: string; label: string; defaultVisible: boolean; alwaysVisible?: boolean }
 
 const ALL_COLUMNS: ColumnDef[] = [
@@ -95,7 +98,12 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "initialLeadResponse",  label: "Response",           defaultVisible: true  },
   { id: "primaryConcern",       label: "Concern",            defaultVisible: true  },
   { id: "followupStrategyType", label: "Strategy",           defaultVisible: true  },
+  // 2026-12-14: the reason picked when the lead was marked lost (label from LOST_REASONS)
+  { id: "lostReason",           label: "Lost Reason",        defaultVisible: true  },
 ];
+
+/** Lost reason value → its label, e.g. "price_too_high" → "Price Too High". */
+const LOST_REASON_LABELS: Record<string, string> = Object.fromEntries(LOST_REASONS.map((r) => [r.value, r.label]));
 
 const DEFAULT_VISIBLE = new Set(ALL_COLUMNS.filter((c) => c.defaultVisible).map((c) => c.id));
 /** This browser's last choice of Table or Kanban on the Leads page. */
@@ -178,12 +186,14 @@ function LeadsPageContent() {
   // "all", or one or more sources joined by commas (picked several at once since 2026-11-12).
   const [source, setSource] = useState<string>(() => searchParams.get("source") ?? "all");
   const pickedSources = source === "all" ? [] : source.split(",").filter(Boolean);
+  // 2026-12-14: one of LOST_REASONS, or "all" — works on its own (the API shows lost leads with that reason)
+  const [lostReason, setLostReason] = useState<string>(() => searchParams.get("lostReason") ?? "all");
   const [sortBy, setSortBy] = useState<string>(() => searchParams.get("sortBy") ?? "createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() => (searchParams.get("sortOrder") as "asc" | "desc") ?? "desc");
   const [showFilters, setShowFilters] = useState(() => {
     // Auto-open filters panel if any filter param is present in URL
     const sp = searchParams;
-    return !!(sp.get("status") || sp.get("assignedTo") || sp.get("reporter") || sp.get("course") || sp.get("team") || sp.get("from") || sp.get("to") || sp.get("demoScheduled") || sp.get("demoAttended") || sp.get("followupFrom") || sp.get("source"));
+    return !!(sp.get("status") || sp.get("assignedTo") || sp.get("reporter") || sp.get("course") || sp.get("team") || sp.get("from") || sp.get("to") || sp.get("demoScheduled") || sp.get("demoAttended") || sp.get("followupFrom") || sp.get("source") || sp.get("lostReason"));
   });
 
   // ── View mode — synced to ?view= URL param ────────────────────────────────────
@@ -199,7 +209,19 @@ function LeadsPageContent() {
     if (typeof window === "undefined") return DEFAULT_VISIBLE;
     try {
       const saved = localStorage.getItem("crm_leads_columns");
-      if (saved) return new Set(JSON.parse(saved) as string[]);
+      if (saved) {
+        const set = new Set(JSON.parse(saved) as string[]);
+        // Columns switched on for everyone since (Lost Reason, 2026-12-14): added once to a saved choice, after
+        // that it is theirs to turn off.
+        const done = new Set(JSON.parse(localStorage.getItem("crm_leads_columns_added") ?? "[]") as string[]);
+        const fresh = COLUMNS_ADDED_ON.filter((id) => !done.has(id));
+        if (fresh.length) {
+          fresh.forEach((id) => set.add(id));
+          localStorage.setItem("crm_leads_columns", JSON.stringify(Array.from(set)));
+          localStorage.setItem("crm_leads_columns_added", JSON.stringify([...Array.from(done), ...fresh]));
+        }
+        return set;
+      }
     } catch { /* ignore */ }
     return DEFAULT_VISIBLE;
   });
@@ -293,6 +315,7 @@ function LeadsPageContent() {
       initialLeadResponse:  { label: "Response",      cls: "px-4 py-3 text-left hidden lg:table-cell" },
       primaryConcern:       { label: "Concern",       cls: "px-4 py-3 text-left hidden lg:table-cell" },
       followupStrategyType: { label: "Strategy",      cls: "px-4 py-3 text-left hidden lg:table-cell" },
+      lostReason:           { label: "Lost Reason",   cls: "px-4 py-3 text-left hidden lg:table-cell" },
     };
     const h = labelMap[colId];
     if (!h) return null;
@@ -500,6 +523,14 @@ function LeadsPageContent() {
           </DropdownMenu>
         </td>
       );
+      // 2026-12-14: only a lost lead has a reason; anything else (and an old lost lead) shows a muted dash
+      case "lostReason": return (
+        <td key="lostReason" className="px-4 py-4 hidden lg:table-cell">
+          {lead.status === "lost" && lead.lostReason
+            ? <span className="text-xs whitespace-nowrap">{LOST_REASON_LABELS[lead.lostReason] ?? lead.lostReason}</span>
+            : <span className="text-xs text-muted-foreground/40">—</span>}
+        </td>
+      );
       default: return null;
     }
   }
@@ -522,6 +553,7 @@ function LeadsPageContent() {
     if (courseId !== "all") params.set("course", courseId);
     if (teamId !== "all") params.set("team", teamId);
     if (source !== "all") params.set("source", source);
+    if (lostReason !== "all") params.set("lostReason", lostReason); // 2026-12-14
     if (dateFrom) params.set("from", dateFrom);
     if (dateTo) params.set("to", dateTo);
     if (demoScheduled !== "all") params.set("demoScheduled", demoScheduled);
@@ -531,7 +563,7 @@ function LeadsPageContent() {
     if (sortBy !== "createdAt") params.set("sortBy", sortBy);
     if (sortOrder !== "desc") params.set("sortOrder", sortOrder);
     router.replace(`?${params.toString()}`, { scroll: false });
-  }, [viewMode, debouncedSearch, page, limit, status, assignedTo, reporter, courseId, teamId, source, dateFrom, dateTo, demoScheduled, demoAttended, followupFrom, followupTo, sortBy, sortOrder]);
+  }, [viewMode, debouncedSearch, page, limit, status, assignedTo, reporter, courseId, teamId, source, lostReason, dateFrom, dateTo, demoScheduled, demoAttended, followupFrom, followupTo, sortBy, sortOrder]);
 
   // ── Dialog state ─────────────────────────────────────────────────────────────
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -556,7 +588,7 @@ function LeadsPageContent() {
   const bulkAssignTeam = useBulkAssignLeadsToTeam();
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { mutate: updateStatus, mutateAsync: updateStatusAsync } = useUpdateLeadStatus();
+  const { mutate: updateStatus, mutateAsync: updateStatusAsync, isPending: updateStatusPending } = useUpdateLeadStatus();
   const { mutate: updateLeadField, mutateAsync: updateLeadAsync } = useUpdateLead();
   const { mutate: assignLeadTo } = useAssignLead();
   // The lead whose WhatsApp is open over the table (2026-12-13: the WhatsApp button opens our chat as a pop-up).
@@ -621,6 +653,7 @@ function LeadsPageContent() {
     ...(courseId !== "all" ? { course: courseId } : {}),
     ...(teamId !== "all" ? { team: teamId } : {}),
     ...(source !== "all" ? { source } : {}),
+    ...(lostReason !== "all" ? { lostReason } : {}),
     ...(dateFrom ? { dateFrom } : {}),
     ...(dateTo ? { dateTo } : {}),
     ...(demoScheduled !== "all" ? { demoScheduled } : {}),
@@ -629,7 +662,7 @@ function LeadsPageContent() {
     ...(followupTo ? { followupTo } : {}),
     sortBy,
     sortOrder,
-  }), [page, limit, debouncedSearch, status, assignedTo, reporter, courseId, teamId, source, dateFrom, dateTo, demoScheduled, demoAttended, followupFrom, followupTo, sortBy, sortOrder]);
+  }), [page, limit, debouncedSearch, status, assignedTo, reporter, courseId, teamId, source, lostReason, dateFrom, dateTo, demoScheduled, demoAttended, followupFrom, followupTo, sortBy, sortOrder]);
 
   const { data, isLoading, isFetching } = useLeads(filters);
   const { data: usersData } = useUsers({ status: "active", limit: "200" });
@@ -677,6 +710,7 @@ function LeadsPageContent() {
     courseId !== "all",
     teamId !== "all",
     source !== "all",
+    lostReason !== "all",
     !!dateFrom,
     !!dateTo,
     demoScheduled !== "all",
@@ -695,6 +729,7 @@ function LeadsPageContent() {
     setCourseId("all");
     setTeamId("all");
     setSource("all");
+    setLostReason("all");
     setDateFrom("");
     setDateTo("");
     setDemoScheduled("all");
@@ -709,6 +744,9 @@ function LeadsPageContent() {
   // ── Student modal state ───────────────────────────────────────────────────────
   const [studentModalLead, setStudentModalLead] = useState<Lead | null>(null);
   const [pendingStatus,    setPendingStatus]    = useState<{ lead: Lead; status: LeadStatus } | null>(null);
+  // Lost reason modals (2026-12-14): one lead, or the selected leads at once
+  const [lostModalLead,     setLostModalLead]     = useState<Lead | null>(null);
+  const [bulkLostModalOpen, setBulkLostModalOpen] = useState(false);
   /** Leads chosen to close together: their enrolments open one after another. */
   const [closeQueue, setCloseQueue] = useState<string[] | null>(null);
 
@@ -723,6 +761,9 @@ function LeadsPageContent() {
       // Check for existing student handled inside the modal via hook
       setPendingStatus({ lead: l, status: s });
       setStudentModalLead(l);
+    } else if (s === "lost") {
+      // A reason is required to mark a lead lost (2026-12-14)
+      setLostModalLead(l);
     } else {
       updateStatus({ id: l._id, status: s });
     }
@@ -1102,7 +1143,23 @@ function LeadsPageContent() {
                       />
                     </div>
 
-                    <div className="md:block hidden"></div>
+                    {/* Lost reason — works on its own (2026-12-14): only a lost lead carries
+                        one, so picking a reason shows lost leads with that reason whatever
+                        the status filter says (the API sets status = lost when it's given). */}
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-muted-foreground">Lost Reason</p>
+                      <Select value={lostReason} onValueChange={(v) => applyFilter(setLostReason, v)}>
+                        <SelectTrigger className="h-9 text-sm">
+                          <SelectValue placeholder="All Reasons" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Reasons</SelectItem>
+                          {LOST_REASONS.map((r) => (
+                            <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="space-y-2 ">
                       <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                         <CalendarDays className="h-3 w-3" />
@@ -1217,6 +1274,12 @@ function LeadsPageContent() {
                     onRemove={() => applyFilter(setSource, pickedSources.filter((x) => x !== s).join(",") || "all")}
                   />
                 ))}
+                {lostReason !== "all" && (
+                  <FilterPill
+                    label={`Lost reason: ${LOST_REASON_LABELS[lostReason] ?? lostReason}`}
+                    onRemove={() => applyFilter(setLostReason, "all")}
+                  />
+                )}
                 {dateFrom && (
                   <FilterPill label={`From: ${dateFrom}`} onRemove={() => { setDateFrom(""); setPage(1); }} />
                 )}
@@ -1251,6 +1314,7 @@ function LeadsPageContent() {
                   ...(courseId !== "all" ? { course: courseId } : {}),
                   ...(teamId !== "all" ? { team: teamId } : {}),
                   ...(source !== "all" ? { source } : {}),
+                  ...(lostReason !== "all" ? { lostReason } : {}),
                   ...(dateFrom ? { dateFrom } : {}),
                   ...(dateTo ? { dateTo } : {}),
                 }}
@@ -1626,6 +1690,12 @@ function LeadsPageContent() {
                   setCloseQueue(Array.from(selectedIds));
                   return;
                 }
+                if (bulkStatus === "lost") {
+                  // A reason is required to mark leads lost (2026-12-14)
+                  setBulkStatusOpen(false);
+                  setBulkLostModalOpen(true);
+                  return;
+                }
                 bulkUpdateStatus.mutate(
                   { leadIds: Array.from(selectedIds), status: bulkStatus },
                   { onSuccess: () => { setBulkStatusOpen(false); setSelectedIds(new Set()); } },
@@ -1822,6 +1892,38 @@ function LeadsPageContent() {
           }}
         />
       )}
+
+      {/* ── Lost reason: one lead (2026-12-14) ──────────────────────────────── */}
+      <LostReasonModal
+        open={!!lostModalLead}
+        leadName={lostModalLead?.name}
+        loading={updateStatusPending}
+        onConfirm={(reason, notes) => {
+          if (!lostModalLead) return;
+          updateStatus(
+            { id: lostModalLead._id, status: "lost", lostReason: reason, lostNotes: notes || undefined },
+            { onSettled: () => setLostModalLead(null) },
+          );
+        }}
+        onCancel={() => setLostModalLead(null)}
+      />
+
+      {/* ── Lost reason: the selected leads (2026-12-14) ────────────────────── */}
+      <LostReasonModal
+        open={bulkLostModalOpen}
+        leadName={`${selectedIds.size} lead(s)`}
+        loading={bulkUpdateStatus.isPending}
+        onConfirm={(reason, notes) => {
+          bulkUpdateStatus.mutate(
+            { leadIds: Array.from(selectedIds), status: "lost", lostReason: reason, lostNotes: notes || undefined },
+            {
+              onSuccess: () => setSelectedIds(new Set()),
+              onSettled: () => setBulkLostModalOpen(false),
+            },
+          );
+        }}
+        onCancel={() => setBulkLostModalOpen(false)}
+      />
 
       {/* ── Several leads closed at once: an enrolment each ─────────────────── */}
       {closeQueue && (

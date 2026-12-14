@@ -2,7 +2,7 @@ import type { User } from "@/types";
 import type { Team } from "@/types/team";
 import type { Course } from "@/types/course";
 
-export type LeadStatus = "new" | "assigned" | "pending_response" | "followup" | "closed" | "lost" | "not_connected" | "mia" | "repeated" | "callback" | "cnc";
+export type LeadStatus = "new" | "assigned" | "pending_response" | "followup" | "closed" | "lost" | "not_connected" | "mia" | "repeated" | "callback" | "cnc" | "language_barrier";
 
 export type InitialLeadResponse  = "very_interested" | "not_interested" | "let_me_think";
 export type PrimaryConcern       = "risk" | "price" | "time" | "trust" | "exact_concern";
@@ -117,6 +117,9 @@ export interface Lead {
   primaryConcern?: PrimaryConcern | null;
   followupStrategyType?: FollowupStrategyType | null;
   sellingAmount?: number | null;
+  /** 2026-12-14: set when marked lost (one of LOST_REASONS), cleared when it leaves lost; old lost leads have none. */
+  lostReason?: string | null;
+  lostNotes?: string | null;
   createdAt: string;
   /** The first created date, when the lead has since been handed to someone (createdAt is then the hand-over). */
   originalCreatedAt?: string | null;
@@ -132,6 +135,8 @@ export interface LeadFilters {
   reporter?: string;
   course?: string;
   source?: string;
+  /** One of LOST_REASONS (2026-12-14) — the API shows lost leads with that reason */
+  lostReason?: string;
   campaignId?: string;
   demoScheduled?: string;
   demoAttended?: string;
@@ -159,6 +164,8 @@ export interface LeadStats {
   repeated: number;
   callback: number;
   cnc: number;
+  /** 2026-12-14: closed out — no shared language with the lead. */
+  language_barrier: number;
 }
 
 export interface InvalidRow {

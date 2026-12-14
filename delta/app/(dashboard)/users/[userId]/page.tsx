@@ -8,7 +8,7 @@ import {
   FileText, Users, Clock, CheckCircle2, XCircle,
   TrendingUp, Search, Mail, Phone, Shield, Calendar,
   Activity, StickyNote, ExternalLink, PhoneMissed,
-  BookMarked, Sparkles, Star, Filter, X as XIcon, Eye,
+  BookMarked, Sparkles, Star, Filter, X as XIcon, Eye, Languages,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -253,6 +253,17 @@ export default function UserDetailPage() {
       border: "border-rose-500/20",
       activeRing: "ring-rose-400/40",
       filterKey: "mia",
+    },
+    // 2026-12-14: closed out — no shared language with the lead
+    {
+      title: "Language barrier",
+      value: stats?.language_barrier ?? 0,
+      icon: Languages,
+      color: "text-fuchsia-400",
+      bg: "bg-fuchsia-500/10",
+      border: "border-fuchsia-500/20",
+      activeRing: "ring-fuchsia-400/40",
+      filterKey: "language_barrier",
     },
   ];
 

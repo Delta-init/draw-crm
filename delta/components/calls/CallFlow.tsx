@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CloseLeadDialog } from "@/components/students/CloseLeadDialog";
+import { LOST_REASONS, LostReasonModal } from "@/components/leads/LostReasonModal";
 import { useLead } from "@/hooks/useLeads";
 import { useClickToCall, type MyCallState, type PlacedCall } from "@/hooks/useCalls";
 import { useAuthStore } from "@/lib/store/authStore";
@@ -443,7 +444,8 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
   const [connected, setConnected] = useState<boolean | null>(pending.connected);
   const [status, setStatus] = useState<string>(KEEP);
   const [remindAt, setRemindAt] = useState("");
-  const [reason, setReason] = useState("");
+  // Lost (2026-12-14): Save opens the CRM's lost reason dialog; its reason + notes go with the status change
+  const [lostOpen, setLostOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -452,10 +454,11 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
   const when = next ? ASKS_WHEN[next] : undefined;
   const current = lead?.status;
 
-  const save = async () => {
+  const save = async (lost?: { reason: string; notes: string }) => {
     setProblem("");
     if (connected === null) { setProblem("Did the call connect?"); return; }
     if (when?.required && !remindAt) { setProblem("When is the follow-up? Pick a date and time."); return; }
+    if (next === "lost" && next !== current && !lost) { setLostOpen(true); return; }
     setBusy(true);
     const id = pending.leadId;
     try {
@@ -465,13 +468,19 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
       }
       // Closed waits for the enrolment (CloseLeadDialog), as everywhere else.
       if (next && next !== "closed" && next !== current) {
-        await api.patch(`/leads/${id}/status`, { status: next });
+        await api.patch(`/leads/${id}/status`, {
+          status: next,
+          ...(next === "lost" && lost ? { lostReason: lost.reason, lostNotes: lost.notes || undefined } : {}),
+        });
       }
       const summary = [
         `Call ${pending.via === "3cx" ? "through 3CX" : "by phone"} — ${connected ? "connected" : "not connected"}`,
         next ? `${next === "closed" ? "closing" : STATUS_META[next].label}${when && remindAt ? `, ${fmtLocal(remindAt)} GST` : ""}` : "",
       ].filter(Boolean).join(" · ");
-      const content = [summary, next === "lost" && reason.trim() ? `Lost — reason: ${reason.trim()}` : "", notes.trim()]
+      const lostLine = next === "lost" && lost
+        ? `Lost — reason: ${LOST_REASONS.find((r) => r.value === lost.reason)?.label ?? lost.reason}${lost.notes ? ` (${lost.notes})` : ""}`
+        : "";
+      const content = [summary, lostLine, notes.trim()]
         .filter(Boolean).join("\n").slice(0, 2000);
       await api.post(`/leads/${id}/notes`, { content });
       qc.invalidateQueries({ queryKey: ["leads"] });
@@ -488,7 +497,9 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
   };
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o && !busy) onLater(); }}>
+    <>
+    {/* Hidden while the lost reason dialog is up, so the two don't fight over focus */}
+    <Dialog open={!lostOpen} onOpenChange={(o) => { if (!o && !busy) onLater(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>How did the call go?</DialogTitle>
@@ -537,11 +548,8 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
               <p className="text-[11px] text-muted-foreground">Saved as a reminder on the lead, as Add Reminder does.</p>
             </div>
           )}
-          {next === "lost" && (
-            <div className="space-y-1.5">
-              <Label className="text-xs">Why lost?</Label>
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Too expensive, chose another academy…" className="h-9" />
-            </div>
+          {next === "lost" && next !== current && (
+            <p className="text-xs text-muted-foreground">Next: why it was lost.</p>
           )}
           {next === "closed" && (
             <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
@@ -560,13 +568,21 @@ function AfterCallDialog({ pending, onLater, onSaved }: {
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onLater} disabled={busy}>Later</Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
             {next === "closed" ? "Save and enrol" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <LostReasonModal
+      open={lostOpen}
+      leadName={pending.leadName || lead?.name}
+      loading={busy}
+      onConfirm={(r, n) => { setLostOpen(false); void save({ reason: r, notes: n }); }}
+      onCancel={() => setLostOpen(false)}
+    />
+    </>
   );
 }
 

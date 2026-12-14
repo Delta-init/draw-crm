@@ -53,6 +53,7 @@ import type { Course } from "@/types/course";
 import type { Team } from "@/types/team";
 import LeadDialog from "@/components/leads/LeadDialog";
 import { CloseLeadDialog } from "@/components/students/CloseLeadDialog";
+import { LostReasonModal } from "@/components/leads/LostReasonModal";
 import { ClickToCall } from "@/components/leads/ClickToCall";
 import { fmtFull, getCurrencySymbol } from "@/lib/currency";
 import { INITIAL_RESPONSE_CONFIG, PRIMARY_CONCERN_CONFIG, FOLLOWUP_STRATEGY_CONFIG } from "@/lib/leadConfig";
@@ -1027,8 +1028,10 @@ export function KanbanBoard({ filters, canEdit }: KanbanBoardProps) {
   const [noteLead, setNoteLead]             = useState<Lead | null>(null);
   /** A card dropped on Closed, waiting for its enrolment before it moves. */
   const [closeLead, setCloseLead]           = useState<Lead | null>(null);
+  /** A card dropped on Lost, waiting for its reason before it moves (2026-12-14). */
+  const [lostLead, setLostLead]             = useState<Lead | null>(null);
 
-  const { mutate: updateStatus } = useUpdateLeadStatus();
+  const { mutate: updateStatus, isPending: updateStatusPending } = useUpdateLeadStatus();
 
   const { page, setPage, pageSize, setPageSize } = useKanbanPaging(JSON.stringify(filters));
   const { data, isLoading } = useLeads({ ...filters, page, limit: pageSize });
@@ -1092,6 +1095,11 @@ export function KanbanBoard({ filters, canEdit }: KanbanBoardProps) {
       if (targetStatus === "closed") {
         // The enrolment first: the card moves only once it is saved.
         setCloseLead(lead);
+        return;
+      }
+      if (targetStatus === "lost") {
+        // The reason first (2026-12-14): the card moves only once one is given.
+        setLostLead(lead);
         return;
       }
 
@@ -1222,6 +1230,27 @@ export function KanbanBoard({ filters, canEdit }: KanbanBoardProps) {
           }}
         />
       )}
+
+      {/* Lost reason — fires when a card is dragged to Lost (2026-12-14). Cancelled, the card stays where it was. */}
+      <LostReasonModal
+        open={!!lostLead}
+        leadName={lostLead?.name}
+        loading={updateStatusPending}
+        onConfirm={(reason, notes) => {
+          if (!lostLead) return;
+          const leadId = lostLead._id;
+          setLocalOverrides((prev) => ({ ...prev, [leadId]: "lost" }));
+          updateStatus(
+            { id: leadId, status: "lost", lostReason: reason, lostNotes: notes || undefined },
+            {
+              onSuccess: () => setLocalOverrides((p) => { const n = { ...p }; delete n[leadId]; return n; }),
+              onError:   () => setLocalOverrides((p) => { const n = { ...p }; delete n[leadId]; return n; }),
+              onSettled: () => setLostLead(null),
+            },
+          );
+        }}
+        onCancel={() => setLostLead(null)}
+      />
     </>
   );
 }

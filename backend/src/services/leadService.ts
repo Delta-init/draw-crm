@@ -505,6 +505,12 @@ export class LeadService {
     if (filters.reporter) query.reporter = filters.reporter;
     if (filters.course) query.courses = filters.course;
     // One source, or several joined by commas (the Leads page's multi-select, 2026-11-12) — a lead with any of them.
+    // 2026-12-14: a lost reason works on its own — only lost leads carry one (it is cleared when a lead leaves
+    // lost), so picking a reason shows lost leads with that reason whatever the status filter says.
+    if (filters.lostReason && filters.lostReason !== "all") {
+      query.lostReason = filters.lostReason;
+      query.status = "lost";
+    }
     if (filters.source) {
       const sources = String(filters.source).split(",").map((x) => x.trim()).filter(Boolean);
       if (sources.length) query.source = { $in: sources.map((x) => new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) };
@@ -668,6 +674,8 @@ export class LeadService {
     id: string,
     status: LeadStatus,
     performedById: string,
+    lostReason?: string,
+    lostNotes?: string,
   ) {
     const lead = await Lead.findById(id);
     if (!lead)
@@ -676,12 +684,24 @@ export class LeadService {
     const prevStatus = lead.status;
     lead.status = status;
 
+    // 2026-12-14 (as the Sales CRM): a lost lead keeps why; leaving lost clears it
+    if (status === "lost") {
+      (lead as unknown as Record<string, unknown>).lostReason = lostReason ?? null;
+      (lead as unknown as Record<string, unknown>).lostNotes  = lostNotes  ?? null;
+    } else if (prevStatus === "lost") {
+      (lead as unknown as Record<string, unknown>).lostReason = null;
+      (lead as unknown as Record<string, unknown>).lostNotes  = null;
+    }
+
     addLog(
       lead as never,
       "status_changed",
       `Status changed from "${prevStatus}" to "${status}"`,
       performedById,
-      { status: { from: prevStatus, to: status } },
+      {
+        status: { from: prevStatus, to: status },
+        ...(status === "lost" && lostReason ? { lostReason: { from: null, to: lostReason } } : {}),
+      },
     );
 
     await lead.save();
@@ -888,7 +908,7 @@ export class LeadService {
       "repeated",
       "pending_response",
       "not_connected",
-
+      "language_barrier", // 2026-12-14
     ];
     const [total, ...statusCounts] = await Promise.all([
       Lead.countDocuments({ assignedTo: userId }),
@@ -911,7 +931,7 @@ export class LeadService {
       repeated: statusCounts[8],
       pending_response: statusCounts[9],
       not_connected: statusCounts[10],
-     
+      language_barrier: statusCounts[11],
     };
   }
 
@@ -1171,6 +1191,8 @@ export class LeadService {
     leadIds: string[],
     status: LeadStatus,
     performedById: string,
+    lostReason?: string,
+    lostNotes?: string,
   ) {
     const leads = await Lead.find({ _id: { $in: leadIds } });
     await Promise.all(
@@ -1178,12 +1200,23 @@ export class LeadService {
         const prev = lead.status;
         if (prev === status) return;
         lead.status = status;
+        // 2026-12-14: same lost reason rules as a single status change
+        if (status === "lost") {
+          (lead as unknown as Record<string, unknown>).lostReason = lostReason ?? null;
+          (lead as unknown as Record<string, unknown>).lostNotes  = lostNotes  ?? null;
+        } else if (prev === "lost") {
+          (lead as unknown as Record<string, unknown>).lostReason = null;
+          (lead as unknown as Record<string, unknown>).lostNotes  = null;
+        }
         addLog(
           lead as never,
           "status_changed",
           `Status bulk-changed from "${prev}" to "${status}"`,
           performedById,
-          { status: { from: prev, to: status } },
+          {
+            status: { from: prev, to: status },
+            ...(status === "lost" && lostReason ? { lostReason: { from: null, to: lostReason } } : {}),
+          },
         );
         return lead.save();
       }),

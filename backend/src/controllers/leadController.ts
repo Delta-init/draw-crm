@@ -32,7 +32,7 @@ const createLeadSchema = z.object({
   source: z.string().max(100).optional(),
   courses: z.array(z.string()).optional(),
   status: z
-    .enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc"])
+    .enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc", "language_barrier"])
     .optional(),
   team: z.string().optional().nullable(),
   assignedTo: z.string().optional(),
@@ -50,7 +50,7 @@ const updateLeadSchema = z.object({
   source: z.string().max(100).optional().nullable(),
   courses: z.array(z.string()).optional(),
   status: z
-    .enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc"])
+    .enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc", "language_barrier"])
     .optional(),
   assignedTo: z.string().optional().nullable(),
   initialLeadResponse: z.string().optional().nullable(),
@@ -65,8 +65,17 @@ const updateLeadSchema = z.object({
   followupStrategyType: z.string().optional().nullable(),
 });
 
+// 2026-12-14: why a lead was lost, as the Sales CRM — a reason is required when the status is lost
+const LOST_REASONS = ["price_too_high", "not_interested", "competitor", "unresponsive", "budget_issue", "wrong_timing", "other"] as const;
+
 const updateStatusSchema = z.object({
-  status: z.enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc"]),
+  status: z.enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc", "language_barrier"]),
+  lostReason: z.enum(LOST_REASONS).optional(),
+  lostNotes:  z.string().max(500).optional(),
+}).superRefine((data, ctx) => {
+  if (data.status === "lost" && !data.lostReason) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lostReason"], message: "Lost reason is required when status is lost" });
+  }
 });
 
 const assignLeadSchema = z.object({
@@ -232,6 +241,8 @@ function mapLegacyStatus(raw: string): string {
   if (v === "cnc")                                               return "cnc";
   if (v === "callback")                                          return "callback";
   if (v === "mia")                                               return "mia";
+  // 2026-12-14: "Language barrier", "language issue", …
+  if (v.includes("language"))                                    return "language_barrier";
   return "new";
 }
 
@@ -483,7 +494,8 @@ export const uploadLegacyLeads = async (
     }> = [];
 
     // Terminal statuses — never override even when counselor is selected
-    const TERMINAL_STATUSES = new Set(["closed", "lost", "not_connected", "repeated", "cnc", "mia"]);
+    // language_barrier added 2026-12-14 (closed out like lost / mia / cnc)
+    const TERMINAL_STATUSES = new Set(["closed", "lost", "not_connected", "repeated", "cnc", "mia", "language_barrier"]);
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i] as unknown[];
@@ -821,6 +833,8 @@ export const updateLeadStatus = async (
       req.params.id,
       parsed.data.status,
       req.user!.userId,
+      parsed.data.lostReason,
+      parsed.data.lostNotes,
     );
     sendSuccess(res, "Lead status updated successfully", lead);
   } catch (error) {
@@ -1130,7 +1144,16 @@ export const bulkUpdateLeadStatus = async (
 ): Promise<void> => {
   try {
     const parsed = bulkLeadIdsSchema
-      .extend({ status: z.enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc"]) })
+      .extend({
+        status:     z.enum(["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc", "language_barrier"]),
+        lostReason: z.enum(LOST_REASONS).optional(),
+        lostNotes:  z.string().max(500).optional(),
+      })
+      .superRefine((data, ctx) => {
+        if (data.status === "lost" && !data.lostReason) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lostReason"], message: "Lost reason is required when status is lost" });
+        }
+      })
       .safeParse(req.body);
     if (!parsed.success) {
       sendError(res, "Validation failed", 400, parsed.error.flatten().fieldErrors);
@@ -1140,6 +1163,8 @@ export const bulkUpdateLeadStatus = async (
       parsed.data.leadIds,
       parsed.data.status,
       req.user!.userId,
+      parsed.data.lostReason,
+      parsed.data.lostNotes,
     );
     sendSuccess(res, `${result.updated} lead(s) status updated`, result);
   } catch (error) {

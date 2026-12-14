@@ -219,8 +219,20 @@ const leadSchema = new Schema<ILead>(
     ],
     status: {
       type: String,
-      enum: ["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc"],
+      // language_barrier (2026-12-14): closed out like lost / mia / cnc — no shared language with the lead
+      enum: ["new", "assigned", "pending_response", "followup", "closed", "lost", "not_connected", "mia", "repeated", "callback", "cnc", "language_barrier"],
       default: "new",
+    },
+    // 2026-12-14: why a lead was marked lost (as the Sales CRM) — cleared when it leaves lost
+    lostReason: {
+      type: String,
+      enum: ["price_too_high", "not_interested", "competitor", "unresponsive", "budget_issue", "wrong_timing", "other"],
+      default: null,
+    },
+    lostNotes: {
+      type: String,
+      default: null,
+      trim: true,
     },
     assignedTo: {
       type: Schema.Types.ObjectId,

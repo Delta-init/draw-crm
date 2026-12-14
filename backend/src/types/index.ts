@@ -519,7 +519,7 @@ export interface StoredFile {
 }
 
 // ─── Lead ──────────────────────────────────────────────────────────────────────
-export type LeadStatus = "new" | "assigned" | "pending_response" | "followup" | "closed" | "lost" | "not_connected" | "mia" | "repeated" | "callback" | "cnc";
+export type LeadStatus = "new" | "assigned" | "pending_response" | "followup" | "closed" | "lost" | "not_connected" | "mia" | "repeated" | "callback" | "cnc" | "language_barrier";
 
 export type InitialLeadResponse = "very_interested" | "not_interested" | "let_me_think";
 export type PrimaryConcern      = "risk" | "price" | "time" | "trust" | "exact_concern";
@@ -639,6 +639,9 @@ export interface ILead extends Document {
   primaryConcern?: PrimaryConcern | null;
   followupStrategyType?: FollowupStrategyType | null;
   sellingAmount?: number | null;
+  // 2026-12-14: set when marked lost, cleared when it leaves lost
+  lostReason?: "price_too_high" | "not_interested" | "competitor" | "unresponsive" | "budget_issue" | "wrong_timing" | "other" | null;
+  lostNotes?: string | null;
   // Legacy import fields
   leadReceivedTime?: string | null;
   exactConcern?: string | null;
@@ -690,6 +693,8 @@ export interface LeadFilters {
   dateFrom?: string;
   /** ISO date string – filter leads created on or before this date (inclusive, end of day) */
   dateTo?: string;
+  /** One of LOST_REASONS (2026-12-14); given (and not "all") it shows lost leads with that reason. */
+  lostReason?: string;
   page?: string;
   limit?: string;
   sortBy?: string;
@@ -709,6 +714,8 @@ export interface LeadStats {
   repeated: number;
   callback: number;
   cnc: number;
+  /** 2026-12-14: closed out — no shared language with the lead. */
+  language_barrier: number;
 }
 
 // ─── Student ───────────────────────────────────────────────────────────────────

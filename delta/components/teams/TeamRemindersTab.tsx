@@ -25,6 +25,7 @@ const STATUS_COLORS: Record<string, string> = {
   callback:       "bg-sky-500/15 text-sky-400 border-sky-500/30",
   whatsapp:       "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
   student:        "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
+  language_barrier: "bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/30", // 2026-12-14
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -32,6 +33,7 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Rejected", cnc: "CNC", booking: "Booking",
   partialbooking: "Partial Booking", interested: "Interested",
   rnr: "RNR", callback: "Call Back", whatsapp: "WhatsApp", student: "Student",
+  language_barrier: "Language barrier", // 2026-12-14
 };
 
 function StatusBadge({ status }: { status: string }) {

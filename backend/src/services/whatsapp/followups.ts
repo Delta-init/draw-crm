@@ -42,8 +42,8 @@ export const DEFAULT_STEPS: IFollowupStep[] = [
   { waitMinutes: 7 * 24 * 60, text: "Hi {name}, just following up — are you still interested in learning trading with Delta?", file: null },
   { waitMinutes: 14 * 24 * 60, text: "Hi {name}, this will be my last follow-up. Maybe now isn't the right time — whenever you're ready, just message me here. — {salesperson}", file: null },
 ];
-/** Leads in these never get one. */
-const ENDED = new Set(["closed", "lost", "repeated"]);
+/** Leads in these never get one. language_barrier added 2026-12-14 (closed out — no shared language). */
+const ENDED = new Set(["closed", "lost", "repeated", "language_barrier"]);
 /** How far back a chat may have gone quiet and still be followed up: the whole default chain and then some. */
 const LOOK_BACK_DAYS = 45;
 const DEFAULT_DAILY_LIMIT = 60;

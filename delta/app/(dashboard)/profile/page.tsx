@@ -9,7 +9,7 @@ import {
   TrendingUp, Search, Mail, Phone, Shield, Calendar,
   Activity, StickyNote, ExternalLink, PhoneMissed,
   BookMarked, Sparkles, Star, Filter, X as XIcon,
-  LayoutGrid, List,
+  LayoutGrid, List, Languages,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -148,6 +148,8 @@ export default function ProfilePage() {
     { title: "Not Connected",    value: stats?.not_connected    ?? 0, icon: PhoneMissed, color: "text-slate-400",  bg: "bg-slate-500/10",  border: "border-slate-500/20",  activeRing: "ring-slate-400/40",  filterKey: "not_connected"    },
     { title: "MIA",              value: stats?.mia              ?? 0, icon: XCircle,     color: "text-rose-400",   bg: "bg-rose-500/10",   border: "border-rose-500/20",   activeRing: "ring-rose-400/40",   filterKey: "mia"              },
     { title: "CNC",              value: stats?.cnc              ?? 0, icon: PhoneMissed, color: "text-amber-400",  bg: "bg-amber-500/10",  border: "border-amber-500/20",  activeRing: "ring-amber-400/40",  filterKey: "cnc"              },
+    // 2026-12-14: closed out — no shared language with the lead
+    { title: "Language barrier", value: stats?.language_barrier ?? 0, icon: Languages, color: "text-fuchsia-400", bg: "bg-fuchsia-500/10", border: "border-fuchsia-500/20", activeRing: "ring-fuchsia-400/40", filterKey: "language_barrier" },
   ];
 
   const completionRate = stats && stats.total > 0

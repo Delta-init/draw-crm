@@ -9,7 +9,7 @@ import {
   X, ChevronDown, Activity, Clock, UserCheck, FilePlus2,
   MessageSquarePlus, PencilLine, Minus, UsersRound, ArrowRightLeft, BookOpen,
   MessageSquare, AlertTriangle, Target, TrendingUp, CircleDollarSign,
-  MessageCircle, Repeat2,
+  MessageCircle, Repeat2, XCircle,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -51,6 +51,7 @@ import { LeadWhatsAppCard } from "@/components/leads/LeadWhatsAppCard";
 import { CallsPanel } from "@/components/leads/CallsPanel";
 import { ClickToCall } from "@/components/leads/ClickToCall";
 import { MoveToCrmDialog } from "@/components/leads/MoveToCrmDialog";
+import { LOST_REASONS, LostReasonModal } from "@/components/leads/LostReasonModal";
 import { MovedLeadView } from "@/components/leads/MovedLeadView";
 import { useMayMoveToCrm } from "@/hooks/useCrmLeadMoves";
 import { fmtFull } from "@/lib/currency";
@@ -65,6 +66,11 @@ import { useStudentByLeadId } from "@/hooks/useStudents";
 const STATUS_CONFIG = Object.fromEntries(
   LEAD_STATUSES.map((s) => [s, { label: STATUS_META[s].label, color: STATUS_META[s].color, dot: STATUS_META[s].dot }]),
 ) as Record<LeadStatus, { label: string; color: string; dot: string }>;
+
+/** Lost reason value → its label (2026-12-14). */
+const LOST_REASON_LABELS: Record<string, string> = Object.fromEntries(
+  LOST_REASONS.map((r) => [r.value, r.label]),
+);
 
 const ACTION_CONFIG: Record<ActivityAction, { icon: React.ElementType; color: string; bg: string }> = {
   lead_created: { icon: FilePlus2, color: "text-blue-400", bg: "bg-blue-500/15" },
@@ -493,6 +499,8 @@ export default function LeadDetailPage() {
   const mayChangeCourse = useMayChangeCourse();
   const [courseChangeOpen, setCourseChangeOpen] = useState(false);
   const [showStudentModal, setShowStudentModal] = useState(false);
+  // Lost reason modal — opened when status → lost (2026-12-14)
+  const [lostModalOpen, setLostModalOpen] = useState(false);
   const assignLead = useAssignLead();
   const assignToTeam = useAssignLeadToTeam();
   const transferToTeam = useTransferLeadToTeam();
@@ -753,6 +761,28 @@ export default function LeadDetailPage() {
                 {lead.lastFollowupDate && (
                   <InfoRow icon={Calendar} label="Last Follow-up" value={new Date(lead.lastFollowupDate).toLocaleDateString("en-AE", { timeZone: "Asia/Dubai", day: "2-digit", month: "short", year: "numeric" })} />
                 )}
+
+                {/* Lost details — reason + notes captured when the lead was marked lost (2026-12-14); old lost leads have none */}
+                {lead.status === "lost" && (lead.lostReason || lead.lostNotes) && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 space-y-1.5"
+                  >
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-red-400">
+                      <XCircle className="h-3.5 w-3.5" /> Lost Details
+                    </p>
+                    {lead.lostReason && (
+                      <p className="text-xs text-foreground">
+                        <span className="text-muted-foreground">Reason: </span>
+                        <span className="font-medium">{LOST_REASON_LABELS[lead.lostReason] ?? lead.lostReason}</span>
+                      </p>
+                    )}
+                    {lead.lostNotes && (
+                      <p className="text-xs text-muted-foreground whitespace-pre-wrap">{lead.lostNotes}</p>
+                    )}
+                  </motion.div>
+                )}
                 {/* Demo badges */}
                 {(lead.demoScheduled != null || lead.demoAttended != null) && (
                   <div className="flex items-center gap-2 flex-wrap">
@@ -862,6 +892,9 @@ export default function LeadDetailPage() {
                              * done nothing.
                              */
                             setShowStudentModal(true);
+                          } else if (val === "lost") {
+                            // A reason is required to mark a lead lost (2026-12-14)
+                            setLostModalOpen(true);
                           } else {
                             updateStatus.mutate({ id: lead._id, status: val as LeadStatus });
                           }
@@ -1363,6 +1396,20 @@ export default function LeadDetailPage() {
           }}
         />
       )}
+
+      {/* Lost Reason Modal (2026-12-14) */}
+      <LostReasonModal
+        open={lostModalOpen}
+        leadName={lead.name}
+        loading={updateStatus.isPending}
+        onConfirm={(reason, notes) => {
+          updateStatus.mutate(
+            { id: lead._id, status: "lost", lostReason: reason, lostNotes: notes || undefined },
+            { onSettled: () => setLostModalOpen(false) },
+          );
+        }}
+        onCancel={() => setLostModalOpen(false)}
+      />
     </div>
   );
 }
