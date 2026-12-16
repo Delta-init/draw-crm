@@ -161,3 +161,32 @@ export interface AttendanceFilters {
   teamId?: string;
   search?: string;
 }
+
+/** GET /activity/time-spent — active time per person over a range of days (2026-12-16). */
+export interface TimeSpentFilters {
+  from: string;
+  to: string;
+  teamId?: string;
+  search?: string;
+}
+
+export interface TimeSpentPerson {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  superAdmin: boolean;
+  teams: string[];
+  totalMinutes: number;
+  daysActive: number;
+  /** Active minutes per day ("YYYY-MM-DD"), only the days with any. */
+  perDay: Record<string, number>;
+}
+
+export interface TimeSpentResponse {
+  from: string;
+  to: string;
+  timezone: string;
+  items: TimeSpentPerson[];
+  totalMinutes: number;
+}

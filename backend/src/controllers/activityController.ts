@@ -1,7 +1,7 @@
 import type { Response, NextFunction } from "express";
 import type { AuthenticatedRequest } from "../types/index.js";
-import { listIdleStretches, listLoginEvents, listPeople, recordHeartbeat } from "../services/activityService.js";
-import { heartbeatSchema, attendanceQuery, idleStretchesQuery, loginEventsQuery, peopleQuery, teamAttendanceQuery } from "../validations/activityValidation.js";
+import { listIdleStretches, listLoginEvents, listPeople, listTimeSpent, recordHeartbeat } from "../services/activityService.js";
+import { heartbeatSchema, attendanceQuery, idleStretchesQuery, loginEventsQuery, peopleQuery, teamAttendanceQuery, timeSpentQuery } from "../validations/activityValidation.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { attendanceForDay, dubaiToday, leadsTeam, teamPeople } from "../services/attendanceDayService.js";
 
@@ -133,6 +133,20 @@ export async function timelineHandler(req: AuthenticatedRequest, res: Response, 
     if (!Types.ObjectId.isValid(userId)) { sendError(res, "Pick a person", 400); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { sendError(res, "day must be YYYY-MM-DD", 400); return; }
     sendSuccess(res, "Timeline", await timelineFor(userId, day));
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/v1/activity/time-spent — active time per person over a range of days (2026-12-16).
+export async function timeSpentHandler(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const parsed = timeSpentQuery.safeParse(req.query);
+    if (!parsed.success) {
+      sendError(res, "Validation failed", 400, parsed.error.flatten());
+      return;
+    }
+    sendSuccess(res, "Time spent", await listTimeSpent(parsed.data));
   } catch (err) {
     next(err);
   }

@@ -678,3 +678,102 @@ export async function sweepIdleUsers(now: Date = new Date()): Promise<{ alerted:
   if (alerted.length || ended) console.log(`[idleAlerts] alerted ${alerted.length}, ended ${ended}`);
   return { alerted: alerted.length, ended };
 }
+
+// ─── Time spent (2026-12-16) ─────────────────────────────────────────────────
+
+export interface TimeSpentPersonDTO {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  superAdmin: boolean;
+  teams: string[];
+  /** Active minutes over the whole range. */
+  totalMinutes: number;
+  /** Days with at least one active minute. */
+  daysActive: number;
+  /** Active minutes per day ("YYYY-MM-DD"), only the days with any. */
+  perDay: Record<string, number>;
+}
+
+export interface TimeSpentResponse {
+  from: string;
+  to: string;
+  timezone: string;
+  items: TimeSpentPersonDTO[];
+  totalMinutes: number;
+}
+
+/**
+ * The user (2026-12-16): "time spent per person by week and month". The minutes someone actually used the CRM
+ * (the heartbeat's active minutes — the People tab's "Active today"), added up over a range of days. Not their HRMS
+ * clock-in time. Everyone not deactivated is listed, the most time first; nobody's minutes are made up.
+ */
+export async function listTimeSpent(q: { from: string; to: string; teamId?: string; search?: string }): Promise<TimeSpentResponse> {
+  const settings = await getAppSettings();
+  const filter: Record<string, unknown> = { status: { $ne: "inactive" } };
+  if (q.teamId) {
+    const team = await Team.findById(q.teamId).select("leaders members").lean();
+    filter._id = { $in: team ? [...team.leaders, ...team.members] : [] };
+  }
+  if (q.search) {
+    const rx = new RegExp(escapeRegex(q.search), "i");
+    filter.$or = [{ name: rx }, { email: rx }];
+  }
+  const users = await User.find(filter)
+    .select("name email role")
+    .populate("role", "roleName isSystemRole")
+    .lean<Array<{ _id: Types.ObjectId; name: string; email: string; role?: { roleName?: string; isSystemRole?: boolean } | null }>>();
+  const ids = users.map((u) => u._id);
+
+  const [days, teams] = await Promise.all([
+    ActivityDay.find({ user: { $in: ids }, day: { $gte: q.from, $lte: q.to }, activeMinutes: { $gt: 0 } })
+      .select("user day activeMinutes")
+      .lean<Array<{ user: Types.ObjectId; day: string; activeMinutes: number }>>(),
+    Team.find({ $or: [{ members: { $in: ids } }, { leaders: { $in: ids } }] })
+      .select("name members leaders")
+      .lean<Array<{ name: string; members: Types.ObjectId[]; leaders: Types.ObjectId[] }>>(),
+  ]);
+
+  const teamsOf = new Map<string, string[]>();
+  for (const t of teams) {
+    for (const m of [...t.leaders, ...t.members].map(String)) {
+      const list = teamsOf.get(m) ?? [];
+      if (!list.includes(t.name)) list.push(t.name);
+      teamsOf.set(m, list);
+    }
+  }
+  const perUser = new Map<string, Record<string, number>>();
+  for (const d of days) {
+    const id = String(d.user);
+    const map = perUser.get(id) ?? {};
+    map[d.day] = (map[d.day] ?? 0) + d.activeMinutes;
+    perUser.set(id, map);
+  }
+
+  const items: TimeSpentPersonDTO[] = users.map((u) => {
+    const id = String(u._id);
+    const perDay = perUser.get(id) ?? {};
+    const minutes = Object.values(perDay);
+    return {
+      id,
+      name: u.name,
+      email: u.email,
+      role: u.role?.roleName ?? "",
+      superAdmin: Boolean(u.role?.isSystemRole && u.role.roleName === "Super Admin"),
+      teams: teamsOf.get(id) ?? [],
+      totalMinutes: minutes.reduce((a, b) => a + b, 0),
+      daysActive: minutes.length,
+      perDay,
+    };
+  });
+  items.sort((a, b) => b.totalMinutes - a.totalMinutes || a.name.localeCompare(b.name));
+
+  return {
+    from: q.from,
+    to: q.to,
+    timezone: settings.workingHours.timezone,
+    items,
+    totalMinutes: items.reduce((a, i) => a + i.totalMinutes, 0),
+  };
+}

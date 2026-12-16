@@ -9,6 +9,7 @@ import {
   attendanceHandler,
   trackHandler,
   timelineHandler,
+  timeSpentHandler,
 } from "../controllers/activityController.js";
 
 const router = Router();
@@ -24,6 +25,8 @@ router.get("/logins", authenticate, checkPermission("activity", "view"), loginEv
 router.get("/idle", authenticate, checkPermission("activity", "view"), idleStretchesHandler);
 // The Attendance tab: the HRMS's shift and the day's clock-ins and clock-outs.
 router.get("/attendance", authenticate, checkPermission("activity", "view"), attendanceHandler);
+// Time spent per person over a week, a month or any range (2026-12-16).
+router.get("/time-spent", authenticate, checkPermission("activity", "view"), timeSpentHandler);
 // One person's day, everything they did — the Super Admin only (checked in the handler).
 router.get("/timeline", authenticate, timelineHandler);
 

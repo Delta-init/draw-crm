@@ -44,3 +44,19 @@ export const attendanceQuery = z.object({
   search: optionalQuery(z.string().trim().max(100)),
 });
 export const teamAttendanceQuery = z.object({ day: attendanceDay });
+
+// GET /activity/time-spent — active time per person over a range of days (2026-12-16). Days in the working hours'
+// time zone, "YYYY-MM-DD", at most a year apart (active minutes are kept a year).
+const dayKey = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "a date (YYYY-MM-DD)");
+export const timeSpentQuery = z
+  .object({
+    from: dayKey,
+    to: dayKey,
+    teamId: optionalQuery(objectId),
+    search: optionalQuery(z.string().trim().max(100)),
+  })
+  .refine((q) => q.from <= q.to, { message: "'from' must be before 'to'", path: ["from"] })
+  .refine((q) => Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`) <= 366 * 86_400_000, {
+    message: "At most a year at a time",
+    path: ["to"],
+  });

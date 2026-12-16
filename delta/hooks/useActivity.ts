@@ -11,6 +11,8 @@ import type {
   LoginEventFilters,
   PeopleFilters,
   PeopleResponse,
+  TimeSpentFilters,
+  TimeSpentResponse,
 } from "@/types/activity";
 
 export const ACTIVITY_KEY = ["activity"] as const;
@@ -79,4 +81,14 @@ export const useTeamAttendance = (teamId: string, day: string | undefined, enabl
     placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.today ? 60_000 : false),
     retry: (count, err) => (err as { response?: { status?: number } })?.response?.status !== 403 && count < 2,
+  });
+
+/** The Time spent tab: active minutes per person over a week, a month or any range (2026-12-16). */
+export const useTimeSpent = (filters: TimeSpentFilters, enabled = true) =>
+  useQuery({
+    queryKey: [...ACTIVITY_KEY, "time-spent", filters],
+    enabled,
+    queryFn: async () =>
+      (await api.get<ApiResponse<TimeSpentResponse>>("/activity/time-spent", { params: params(filters) })).data.data!,
+    placeholderData: keepPreviousData,
   });

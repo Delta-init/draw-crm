@@ -21,6 +21,7 @@ import {
   Tablet,
   X,
   Clock,
+  Hourglass,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -38,10 +39,11 @@ import { useTeams } from "@/hooks/useTeams";
 import { useActivityPeople, useAttendance, useIdleStretches, useLoginEvents } from "@/hooks/useActivity";
 import { AttendanceTable, clockAt, shiftText } from "@/components/activity/AttendanceTable";
 import { ActivityTimeline } from "@/components/activity/ActivityTimeline";
+import { TimeSpentTable } from "@/components/activity/TimeSpentTable";
 import type { AttendanceState, IdleStretchEntry, LoginEventEntry, LoginEventKind, PersonActivity, PresenceStatus } from "@/types/activity";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-type Tab = "people" | "attendance" | "logins" | "idle" | "timeline";
+type Tab = "people" | "time" | "attendance" | "logins" | "idle" | "timeline";
 type BadgeVariant = "default" | "secondary" | "warning" | "success" | "destructive" | "outline";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -50,6 +52,8 @@ const ALL = "all";
 
 const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
   { key: "people", label: "People", icon: Users },
+  // Active time per person by week, month or any range (2026-12-16).
+  { key: "time", label: "Time spent", icon: Hourglass },
   { key: "attendance", label: "Attendance", icon: Clock },
   { key: "logins", label: "Sign-ins", icon: KeyRound },
   { key: "idle", label: "Idle alerts", icon: Coffee },
@@ -197,7 +201,7 @@ export default function ActivityPage() {
     );
   }
 
-  const current = tab === "people" || tab === "timeline" ? people : tab === "attendance" ? attendance : tab === "logins" ? logins : idle;
+  const current = tab === "people" || tab === "time" || tab === "timeline" ? people : tab === "attendance" ? attendance : tab === "logins" ? logins : idle;
   const superAdmin = !!(user?.role?.isSystemRole && user.role.roleName === "Super Admin");
   const refetch = () => current.refetch();
   const fetching = current.isFetching;
@@ -312,7 +316,7 @@ export default function ActivityPage() {
               )}
             </div>
           )}
-          {(tab === "people" || tab === "attendance") && (
+          {(tab === "people" || tab === "time" || tab === "attendance") && (
             <>
               <div className="relative w-full sm:w-52">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -372,6 +376,17 @@ export default function ActivityPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ── Time spent ── */}
+      {tab === "time" && (
+        <TimeSpentTable
+          today={dubaiToday()}
+          search={query || undefined}
+          teamId={teamId === ALL ? undefined : teamId}
+          enabled={canView}
+          onClearFilters={() => { setSearch(""); setTeamId(ALL); }}
+        />
+      )}
 
       {/* ── Timeline ── */}
       {tab === "timeline" && superAdmin && (
