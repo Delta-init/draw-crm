@@ -10,6 +10,18 @@ import { emailKey, emailPattern, madeUpEmail, samePerson, takenMessage, type Ema
 import { announceSaleClosed } from "./saleAnnouncement.js";
 import { syncSalesNote } from "./financeSalesNote.js";
 
+/**
+ * The student's MT5 login, optional at the close (2026-12-18): spaces taken out, "" for none. Anything else must be
+ * 4–15 digits — refused here rather than turned away by CS Portal after finance has approved it.
+ */
+function mt5LoginOf(raw: unknown): string {
+  const login = String(raw ?? "").replace(/\s+/g, "");
+  if (login && !/^\d{4,15}$/.test(login)) {
+    throw createError("The MT5 ID must be the account number — 4 to 15 digits. Leave it empty if you don't have it.", 422);
+  }
+  return login;
+}
+
 function createError(msg: string, status: number) {
   return Object.assign(new Error(msg), { statusCode: status });
 }
@@ -224,6 +236,8 @@ export interface EnrolmentCorrection {
   paidAmount?: number | string;
   notes?: string;
   language?: string;
+  /** The student's MT5 login, if they have one at the close — optional. */
+  mt5Login?: string;
   payments?: unknown;
   hasBonus?: boolean;
   bonusAmount?: number | string;
@@ -383,6 +397,8 @@ export class StudentService {
     paidAmount?: number;
     notes?: string;
     language?: string;
+    /** The student's MT5 login, if they have one at the close — optional. */
+    mt5Login?: string;
     paymentMethod?: string;
     paymentReceipt?: { name: string; url: string; key: string; size?: number; mimeType?: string } | null;
     /** Each payment taken, when the client paid in more than one way. */
@@ -499,6 +515,7 @@ export class StudentService {
       pendingAmount: Math.max(0, totalFee - paidAmount),
       notes: data.notes,
       language: data.language,
+      ...(mt5LoginOf(data.mt5Login) ? { mt5Login: mt5LoginOf(data.mt5Login) } : {}),
       paymentMethod,
       paymentReceipt: paymentReceipt
         ? { ...paymentReceipt, uploadedAt: new Date() }
@@ -857,6 +874,8 @@ export class StudentService {
         : {}),
       modeOfStudy: "online" as const,
       language: student.language ?? "",
+      // The MT5 login given at the close, if any — finance passes it on to CS Portal with the student.
+      ...(student.mt5Login ? { mt5Login: student.mt5Login } : {}),
       // The note written at the close, for finance only — kept apart from the
       // invoice's own notes, which are printed for the client. Kept up to date
       // afterwards by financeSalesNote.ts.
@@ -1701,6 +1720,7 @@ export class StudentService {
       feeStatus: this.computeFeeStatus(totalFee, paidAmount, data.feeStatus),
       ...(typeof data.notes === "string" ? { notes: data.notes } : {}),
       language: data.language,
+      ...(data.mt5Login !== undefined ? { mt5Login: mt5LoginOf(data.mt5Login) } : {}),
       // The first payment's, for whatever reads only one; every one below.
       paymentMethod: payments[0]!.method,
       paymentReceipt: payments[0]!.receipt,

@@ -309,6 +309,8 @@ export interface CreateStudentInput {
   paidAmount?: number;
   notes?: string;
   language?: string;
+  /** The student's MT5 ID, optional at the close (2026-12-18). */
+  mt5Login?: string;
   paymentMethod?: string;
   paymentReceipt?: StoredReceipt | null;
   /** Each payment taken now (and the money already on the lead, as one). They add up to paidAmount. */

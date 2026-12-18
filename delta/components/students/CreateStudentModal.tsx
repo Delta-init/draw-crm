@@ -237,6 +237,10 @@ export function CreateStudentModal({ open, lead, existingStudent, progress, onCl
    * not be blocked on filling in what nobody was asked for at the time.
    */
   const [language, setLanguage] = useState<EnrolmentLanguage | "">(existingStudent?.language ?? "");
+  /** The student's MT5 ID, optional (2026-12-18) — goes to CS Portal with the student once finance approves. */
+  const [mt5Login, setMt5Login] = useState("");
+  const mt5Clean = mt5Login.replace(/\s+/g, "");
+  const mt5Invalid = mt5Clean !== "" && !/^\d{4,15}$/.test(mt5Clean);
 
   /*
    * Whether a bonus was given, and how much.
@@ -323,6 +327,7 @@ export function CreateStudentModal({ open, lead, existingStudent, progress, onCl
         emailMissing && "the client's email",
         emailTaken && "the client's own email",
         !language && "language",
+        mt5Invalid && "a valid MT5 ID (4–15 digits) or none",
         ...missingInRows(paymentRows),
         !bonusChoice && "whether a bonus was given",
         bonusAmountMissing && "the bonus amount",
@@ -401,6 +406,7 @@ export function CreateStudentModal({ open, lead, existingStudent, progress, onCl
 
     await createMut.mutateAsync({
       language: language || undefined,
+      mt5Login: mt5Clean || undefined,
       // The first payment's, for whatever reads only one; every one below.
       paymentMethod: (paymentRows[0]?.method || undefined) as EnrolmentPaymentMethod | undefined,
       paymentReceipt: paymentRows[0]?.receipt,
@@ -918,6 +924,23 @@ export function CreateStudentModal({ open, lead, existingStudent, progress, onCl
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                )}
+
+                {!editing && (
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">
+                      MT5 ID <span className="text-[10px]">— optional, if the client already has their account</span>
+                    </p>
+                    <Input
+                      value={mt5Login}
+                      onChange={(e) => setMt5Login(e.target.value)}
+                      inputMode="numeric"
+                      placeholder="e.g. 51234567"
+                      className="h-8 text-xs"
+                      aria-invalid={mt5Invalid}
+                    />
+                    {mt5Invalid && <p className="text-[10px] text-destructive">4 to 15 digits, numbers only.</p>}
                   </div>
                 )}
 
