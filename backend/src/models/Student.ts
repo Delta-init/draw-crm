@@ -78,6 +78,8 @@ const studentSchema = new Schema<IStudent>(
       default: "active",
     },
     language: { type: String, enum: ["English", "Malayalam", "Hindi/Urdu", "Tamil"] },
+    /** Optional at the close (2026-12-18): the student's MT5 login, 4–15 digits. */
+    mt5Login: { type: String, trim: true, match: [/^\d{4,15}$/, "MT5 ID must be 4–15 digits"] },
     paymentMethod: {
       type: String,
       enum: [...ENROLMENT_PAYMENT_METHODS],

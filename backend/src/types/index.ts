@@ -765,6 +765,8 @@ export interface IStudent extends Document {
   status: "active" | "inactive" | "graduated" | "dropped";
   /** What the courses are taught in, taken at the close. */
   language?: EnrolmentLanguage;
+  /** The student's MT5 login, given at the close if they had one (2026-12-18) — passed on to CS Portal via finance. */
+  mt5Login?: string;
   /** How the money was taken at the close. */
   paymentMethod?: EnrolmentPaymentMethod;
   /** Proof the money was taken, handed on to finance with the enrolment. */
