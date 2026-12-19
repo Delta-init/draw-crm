@@ -485,6 +485,49 @@ export async function sendSalesNote(externalId: string, salesNote: string, orgId
 // ── Commission payouts (2026-10-21) ─────────────────────────────────────────────────────────────────────────────
 
 /** This CRM as finance knows it — the code its commission is kept under there. */
+/**
+ * Ask finance to send one of our approved enrolments to the LMS now (2026-12-19) — one it never queued, or one that
+ * stopped. Throws a FinanceRefusal with finance's own words when it will not (not approved, already has its account).
+ */
+export async function sendLmsHandover(studentId: string, academy: Academy = "dubai"): Promise<{ state: string; detail: string }> {
+  if (!academyConfigured(academy)) throw new Error("The finance connection is not set up");
+
+  const path = "/api/v1/integrations/enrolments/lms-handover";
+  const raw = JSON.stringify({ source: "draw-crm", externalId: studentId });
+  const timestamp = String(Date.now());
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const signature = signRequest(env.FINANCE_INTEGRATION_SECRET, "POST", path, timestamp, nonce, raw);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(`${baseUrl()}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-delta-client": env.FINANCE_CLIENT_ID,
+        "x-delta-timestamp": timestamp,
+        "x-delta-nonce": nonce,
+        "x-delta-signature": signature,
+        "x-delta-org": financeOrgOf(academy),
+      },
+      body: raw,
+      signal: controller.signal,
+    });
+    const body = (await res.json().catch(() => ({}))) as { data?: { state?: string; detail?: string }; error?: { message?: string } };
+    if (!res.ok) {
+      const message = res.status === 404 && !body.error?.message
+        ? "Finance on the server is older than this button — it has to be updated first"
+        : body.error?.message ?? `Finance returned ${res.status}`;
+      if (res.status >= 400 && res.status < 500) throw new FinanceRefusal(message, res.status);
+      throw new Error(message);
+    }
+    return { state: body.data?.state ?? "pending", detail: body.data?.detail ?? "" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const FINANCE_CRM_CODE = "draw";
 
 /** Where finance stands on a person's month of commission: a manager approved it, then accounts paid it. */

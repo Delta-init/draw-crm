@@ -2,8 +2,9 @@
 
 import { motion } from "framer-motion";
 import {
-  CircleCheck, CircleHelp, CircleMinus, CircleX, Clock, Gift, GraduationCap, Headset, Receipt, UserCheck,
+  CircleCheck, CircleHelp, CircleMinus, CircleX, Clock, Gift, GraduationCap, Headset, Loader2, Receipt, UserCheck,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { EnrolmentStep } from "@/types/student";
 
@@ -91,7 +92,11 @@ function StepsSummary({ steps }: { steps: EnrolmentStep[] }) {
 }
 
 /** The five steps, one under another, with what each says and who did it when — for the enrolment's own page. */
-export function EnrolmentStepsList({ steps }: { steps?: EnrolmentStep[] }) {
+/**
+ * `onSendLms` (2026-12-19): on the LMS step, when finance approved it and the account is not made — "Create LMS
+ * account" where it was never sent or is waiting, "Send again" where the LMS stopped it.
+ */
+export function EnrolmentStepsList({ steps, onSendLms, sending }: { steps?: EnrolmentStep[]; onSendLms?: () => void; sending?: boolean }) {
   if (!steps?.length) return <p className="text-sm text-muted-foreground">Not known yet.</p>;
   return (
     <ol className="relative space-y-3">
@@ -123,6 +128,12 @@ export function EnrolmentStepsList({ steps }: { steps?: EnrolmentStep[] }) {
                 <p className="mt-0.5 text-[11px] text-muted-foreground/80">
                   {[s.by ? `By ${s.by}` : "", when(s.at)].filter(Boolean).join(" · ")}
                 </p>
+              )}
+              {s.key === "lms" && s.canSend && onSendLms && (
+                <Button size="sm" variant={s.state === "failed" ? "default" : "outline"} className="mt-2 h-7 gap-1.5 text-xs" onClick={onSendLms} disabled={sending}>
+                  {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <GraduationCap className="h-3 w-3" />}
+                  {s.state === "failed" ? "Send again" : "Create LMS account"}
+                </Button>
               )}
             </div>
           </motion.li>

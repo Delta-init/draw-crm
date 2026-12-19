@@ -6,7 +6,7 @@ import {
   createStudent, getStudents, getStudentById,
   getStudentByLeadId, updateStudent, deleteStudent,
   getMyEnrolments,
-  getEnrolment, requestInvoice, getCorrection, correctEnrolment, uploadPaymentReceipt, checkEmail, getDailyClosings,
+  getEnrolment, sendEnrolmentToLms, requestInvoice, getCorrection, correctEnrolment, uploadPaymentReceipt, checkEmail, getDailyClosings,
   getCourseChange, requestCourseChange,
 } from "../controllers/studentController.js";
 
@@ -70,6 +70,8 @@ router.get("/enrolments/mine", authenticate, getMyEnrolments);
 // One enrolment, for its own page — every role, like My Enrolments; the service lets the closer, or anyone who may
 // view students, see it. Before "/:id", which would take "enrolments" for a student id.
 router.get("/enrolments/:id", authenticate, getEnrolment);
+// Its LMS account made now, when finance approved it and never sent it or the LMS stopped (2026-12-19). As the page.
+router.post("/enrolments/:id/lms", authenticate, sendEnrolmentToLms);
 
 // Generate the invoice — the same handover that runs when a lead closes,
 // asked for by hand when it never ran or did not get through.

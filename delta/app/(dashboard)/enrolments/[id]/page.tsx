@@ -12,7 +12,7 @@ import { fmtFee, academyOf } from "@/lib/academy";
 import { AcademyBadge } from "@/components/students/AcademyBadge";
 import { aed, inr, ROLE_LABEL, STATE_LABEL, monthLabel } from "@/lib/commission";
 import { useAuthStore } from "@/lib/store/authStore";
-import { useEnrolment, useRequestInvoice, sendBackState, uaeTime } from "@/hooks/useEnrolments";
+import { useEnrolment, useRequestInvoice, useSendToLms, sendBackState, uaeTime } from "@/hooks/useEnrolments";
 import { CorrectEnrolmentDialog } from "@/components/students/CorrectEnrolmentDialog";
 import type { EnrolmentDetail } from "@/types/student";
 import { EnrolmentStepsList } from "@/components/students/EnrolmentSteps";
@@ -28,6 +28,7 @@ import type { Course } from "@/types/course";
 export default function EnrolmentPage() {
   const { id } = useParams<{ id: string }>();
   const { data: e, isLoading, isError, error } = useEnrolment(id);
+  const sendToLms = useSendToLms();
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mx-auto flex max-w-3xl flex-col gap-5 pb-6">
@@ -54,7 +55,7 @@ export default function EnrolmentPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListChecks className="h-4 w-4" /></span>
               After the close
             </p>
-            <EnrolmentStepsList steps={e.steps} />
+            <EnrolmentStepsList steps={e.steps} onSendLms={() => sendToLms.mutate(e._id)} sending={sendToLms.isPending} />
           </section>
           <CommissionCard e={e} />
         </>
