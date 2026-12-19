@@ -64,6 +64,28 @@ export const useRequestInvoice = () => {
   });
 };
 
+/** Finance asked to make this enrolment's LMS account now (2026-12-19) — never sent, or stopped. */
+export const useSendToLms = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (studentId: string) => {
+      const res = await api.post<{ message: string }>(`/students/enrolments/${studentId}/lms`);
+      return res.data;
+    },
+    onSuccess: (d) => {
+      toast.success(d.message ?? "Sent to the LMS");
+      // The account is made within the minute: look again now, and once it should be there.
+      qc.invalidateQueries({ queryKey: KEY });
+      setTimeout(() => qc.invalidateQueries({ queryKey: KEY }), 8000);
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+        ?? "Could not send this to the LMS";
+      toast.error(msg);
+    },
+  });
+};
+
 /** The correction's starting point — only asked for while it is wanted. */
 export const useEnrolmentCorrection = (studentId: string, enabled = true) =>
   useQuery({

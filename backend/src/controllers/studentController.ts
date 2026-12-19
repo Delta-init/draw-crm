@@ -184,6 +184,16 @@ export const getEnrolment = async (req: AuthenticatedRequest, res: Response, nex
   } catch (err) { next(err); }
 };
 
+/** POST /api/v1/students/enrolments/:id/lms — finance asked to make the LMS account now (2026-12-19). */
+export const sendEnrolmentToLms = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) return sendError(res, "Not authenticated", 401);
+    const result = await svc.sendToLms(req.params.id, { userId, role: req.user?.role as never });
+    sendSuccess(res, result.message, { sent: true });
+  } catch (err) { next(err); }
+};
+
 /**
  * Send this enrolment to finance, or send it again.
  *

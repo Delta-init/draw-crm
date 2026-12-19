@@ -29,6 +29,8 @@ export interface EnrolmentStep {
   /** When it happened, and who did it, where that is known. */
   at?: string;
   by?: string;
+  /** The LMS step only (2026-12-19): finance approved it and the LMS account is not made — it can be sent now. */
+  canSend?: boolean;
 }
 
 /** What the outbox knows of the enrolment, for before finance had it. */
@@ -109,6 +111,8 @@ export function stepsOf(st: EnrolmentStatus | null | undefined, h?: HandoverLike
         : lms.state === "waiting"
           ? step("lms", "waiting", { detail: lms.detail || "On its way to the LMS" })
           : step("lms", "failed", { detail: lms.detail || "The LMS turned it down" });
+
+  if (approved && lmsStep.state !== "done") lmsStep.canSend = true;
 
   // 3 — CS Portal's CS
   const c = st?.commission;

@@ -179,6 +179,8 @@ export interface EnrolmentStep {
   detail?: string;
   at?: string;
   by?: string;
+  /** The LMS step: approved by finance and no LMS account yet — it can be sent now (2026-12-19). */
+  canSend?: boolean;
 }
 
 export interface Enrolment extends Student {

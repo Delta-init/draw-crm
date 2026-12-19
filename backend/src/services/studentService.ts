@@ -1405,6 +1405,28 @@ export class StudentService {
    * Finance recognises the same externalId on a returned invoice and
    * updates it rather than raising a second one, keeping its number.
    */
+  /**
+   * Finance asked to send this approved enrolment to the LMS now (2026-12-19) — one it never queued (IN-00716), or
+   * one the LMS stopped. For whoever may see the enrolment: its closer, or anyone who may view students. Finance's
+   * own refusal ("already has its LMS account", "only an approved enrolment…") comes back as it said it.
+   */
+  async sendToLms(id: string, viewer: { userId: string; role?: { isSystemRole?: boolean; roleName?: string; permissions?: Record<string, { view?: boolean } | undefined> } }): Promise<{ message: string }> {
+    const { sendLmsHandover, FinanceRefusal } = await import("./financeClient.js");
+    const { isSuperAdmin } = await import("./commissionService.js");
+    if (!Types.ObjectId.isValid(id)) throw createError("Enrolment not found", 404);
+    const student = await Student.findById(id).select("assignedTo academy").lean();
+    if (!student) throw createError("Enrolment not found", 404);
+    const all = isSuperAdmin(viewer.role as never) || viewer.role?.permissions?.students?.view === true;
+    if (String(student.assignedTo ?? "") !== viewer.userId && !all) throw createError("This enrolment isn't yours", 403);
+    try {
+      const r = await sendLmsHandover(id, academyOf(student.academy));
+      return { message: r.state === "sent" ? "The LMS account is already made" : "Sent to the LMS — the account is made within a minute" };
+    } catch (err) {
+      if (err instanceof FinanceRefusal) throw createError(err.message, 409);
+      throw createError(`Finance could not be reached: ${(err as Error).message}`, 502);
+    }
+  }
+
   async requestInvoice(studentId: string): Promise<{ queued: boolean; message: string }> {
     const { FinanceHandover } = await import("../models/FinanceHandover.js");
     const { financeConfigured } = await import("./financeClient.js");
